@@ -23,7 +23,7 @@ import { AppointmentCard } from '@/components/appointments/appointment-card';
 import { EmergencyModal } from '@/components/emergency/emergency-modal';
 import { EditProfileModal } from '@/components/emergency/edit-profile-modal';
 import { OnboardingWizard } from '@/components/onboarding/onboarding-wizard';
-import { CameraScannerModal } from '@/components/scanner/camera-scanner-modal';
+import { UploadDocumentModal } from '@/components/documents/upload-document-modal';
 import { ConfirmModal } from '@/components/common/confirm-modal';
 import { CloudSyncCard } from '@/components/backup/cloud-sync-card';
 import {
@@ -68,7 +68,7 @@ export default function MedVaultHomePage() {
   const [selectedBiomarker, setSelectedBiomarker] = useState<BiomarkerDefinition | null>(null);
   const [isEmergencyModalOpen, setIsEmergencyModalOpen] = useState(false);
   const [isEditProfileModalOpen, setIsEditProfileModalOpen] = useState(false);
-  const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
 
   // Live Queries from Local Dexie DB
   const documents = useLiveQuery(() => db.documents.toArray(), []) || [];
@@ -222,16 +222,16 @@ export default function MedVaultHomePage() {
                     Документов пока нет
                   </h3>
                   <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                    Ваше персональное хранилище чисто. Отсканируйте первый бланк анализа или медицинское заключение камерой.
+                    Ваше персональное хранилище готово. Загрузите результаты анализов, снимки или медицинские заключения.
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setIsScannerOpen(true)}
+                  onClick={() => setIsUploadModalOpen(true)}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-teal-600 text-white font-extrabold text-xs shadow-md shadow-teal-600/20 hover:bg-teal-700 active:scale-95 transition-all cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Отсканировать первый документ</span>
+                  <span>Загрузить первый документ</span>
                 </button>
               </div>
             )}
@@ -253,11 +253,11 @@ export default function MedVaultHomePage() {
 
               <button
                 type="button"
-                onClick={() => setIsScannerOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-teal-600 text-white font-extrabold text-xs shadow-md shadow-teal-600/20 hover:bg-teal-700 transition-all self-start sm:self-auto"
+                onClick={() => setIsUploadModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-teal-600 text-white font-extrabold text-xs shadow-md shadow-teal-600/20 hover:bg-teal-700 transition-all self-start sm:self-auto cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Распознать анализы</span>
+                <span>Загрузить анализ</span>
               </button>
             </div>
 
@@ -506,11 +506,11 @@ export default function MedVaultHomePage() {
         )}
       </main>
 
-      {/* Bottom 4-Tab Navigation with Camera FAB */}
+      {/* Bottom 4-Tab Navigation with Add Document FAB */}
       <BottomNav
         activeTab={activeTab}
         onTabChange={setActiveTab}
-        onOpenScanner={() => setIsScannerOpen(true)}
+        onOpenUpload={() => setIsUploadModalOpen(true)}
       />
 
       {/* Modals - ONLY rendered when active */}
@@ -588,12 +588,10 @@ export default function MedVaultHomePage() {
         />
       )}
 
-      {isScannerOpen && (
-        <CameraScannerModal
-          onClose={() => setIsScannerOpen(false)}
-          onScanComplete={() => {
-            // refresh
-          }}
+      {isUploadModalOpen && (
+        <UploadDocumentModal
+          onClose={() => setIsUploadModalOpen(false)}
+          onUploadComplete={() => {}}
         />
       )}
     </div>

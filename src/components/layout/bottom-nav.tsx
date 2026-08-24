@@ -6,8 +6,8 @@ import {
   Activity,
   Calendar,
   UserCheck,
-  Camera,
   Plus,
+  Upload,
 } from 'lucide-react';
 
 export type ActiveTab = 'documents' | 'biomarkers' | 'appointments' | 'profile';
@@ -15,10 +15,10 @@ export type ActiveTab = 'documents' | 'biomarkers' | 'appointments' | 'profile';
 interface BottomNavProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
-  onOpenScanner: () => void;
+  onOpenUpload: () => void;
 }
 
-export function BottomNav({ activeTab, onTabChange, onOpenScanner }: BottomNavProps) {
+export function BottomNav({ activeTab, onTabChange, onOpenUpload }: BottomNavProps) {
   const tabs = [
     { id: 'documents' as ActiveTab, label: 'Документы', icon: FileText },
     { id: 'biomarkers' as ActiveTab, label: 'Биомаркеры', icon: Activity },
@@ -52,18 +52,18 @@ export function BottomNav({ activeTab, onTabChange, onOpenScanner }: BottomNavPr
           })}
         </div>
 
-        {/* Center Floating Action Button (Camera Scanner) */}
+        {/* Center Floating Action Button (Add / Upload Document) */}
         <div className="absolute left-1/2 -top-6 -translate-x-1/2 flex flex-col items-center">
           <button
             type="button"
-            onClick={onOpenScanner}
-            className="w-14 h-14 rounded-full bg-gradient-to-tr from-cyan-700 via-teal-600 to-teal-500 text-white flex items-center justify-center shadow-xl shadow-teal-600/40 hover:scale-110 active:scale-95 transition-all border-4 border-slate-50 dark:border-slate-950 group"
-            title="Сканировать документ камерой"
+            onClick={onOpenUpload}
+            className="w-14 h-14 rounded-full bg-gradient-to-tr from-cyan-700 via-teal-600 to-teal-500 text-white flex items-center justify-center shadow-xl shadow-teal-600/40 hover:scale-110 active:scale-95 transition-all border-4 border-slate-50 dark:border-slate-950 group cursor-pointer"
+            title="Загрузить или прикрепить документ"
           >
-            <Camera className="w-6 h-6 group-hover:rotate-6 transition-transform" />
+            <Plus className="w-7 h-7 group-hover:rotate-90 transition-transform" />
           </button>
           <span className="text-[9px] font-black uppercase tracking-wider text-teal-700 dark:text-teal-400 mt-1">
-            Скан
+            Добавить
           </span>
         </div>
 
