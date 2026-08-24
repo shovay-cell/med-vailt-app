@@ -10,6 +10,10 @@ import {
   CheckCircle2,
   FileSearch,
   Sliders,
+  FileText,
+  RotateCcw,
+  Sparkles,
+  ArrowRight,
 } from 'lucide-react';
 
 interface CameraScannerModalProps {
@@ -45,7 +49,7 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
   }, [onClose]);
 
   // 100% Native Mobile Capture via HTML5 input
-  const handleFileCapture = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCapture = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -75,7 +79,7 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
       // On-Device OCR parsing simulation
       setTimeout(() => {
         setIsProcessingOcr(false);
-      }, 700);
+      }, 600);
     };
     reader.readAsDataURL(file);
 
@@ -166,13 +170,13 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
                 {step === 'CAPTURE'
                   ? 'Сканирование документа'
                   : step === 'PROCESS'
-                  ? 'Обработка скана & On-Device OCR'
+                  ? 'Обработка скана & OCR'
                   : 'Документ сохранен'}
               </h3>
               <p className="text-xs text-slate-400">
                 {step === 'CAPTURE'
-                  ? 'Нажмите на кнопку для съёмки камерой или выбора файла'
-                  : 'Улучшение четкости и распознавание показателей'}
+                  ? 'Сделайте снимок камерой или загрузите файл'
+                  : 'Проверьте снимок и распознанные данные'}
               </p>
             </div>
           </div>
@@ -188,94 +192,69 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
 
         {/* Body */}
         <div className="p-6 space-y-6 overflow-y-auto flex-1">
-          {/* STEP 1: CAPTURE via 100% Native Labels */}
+          {/* STEP 1: CAPTURE — Чистый светлый экран с подсказкой вместо черного экрана */}
           {step === 'CAPTURE' && (
-            <div className="space-y-5">
-              {/* Central Viewfinder Native Label Trigger */}
-              <label className="relative w-full aspect-[4/3] rounded-3xl bg-slate-950 overflow-hidden border-2 border-dashed border-teal-500/50 hover:border-teal-400 shadow-inner flex flex-col items-center justify-center text-white cursor-pointer group transition-all block">
-                {/* Скрытый нативный инпут */}
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                  onChange={handleFileCapture}
-                />
-
-                {/* Auto-Crop Corner Guides */}
-                <div className="absolute inset-6 border-2 border-teal-400/70 rounded-2xl pointer-events-none flex flex-col justify-between p-2">
-                  <div className="flex justify-between">
-                    <div className="w-6 h-6 border-t-4 border-l-4 border-teal-400 -mt-1 -ml-1"></div>
-                    <div className="w-6 h-6 border-t-4 border-r-4 border-teal-400 -mt-1 -mr-1"></div>
-                  </div>
-                  {/* Laser line */}
-                  <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-teal-400 to-transparent animate-pulse"></div>
-                  <div className="flex justify-between">
-                    <div className="w-6 h-6 border-b-4 border-l-4 border-teal-400 -mb-1 -ml-1"></div>
-                    <div className="w-6 h-6 border-b-4 border-r-4 border-teal-400 -mb-1 -mr-1"></div>
-                  </div>
+            <div className="space-y-6">
+              {/* Clean Friendly Viewfinder Prompt Area (No black screen / No canvas) */}
+              <div className="p-8 rounded-3xl bg-slate-50 dark:bg-slate-800/50 border-2 border-dashed border-teal-300/80 dark:border-teal-700/60 flex flex-col items-center justify-center text-center space-y-3 min-h-[220px]">
+                <div className="w-16 h-16 rounded-2xl bg-teal-100/70 dark:bg-teal-950 text-teal-600 flex items-center justify-center shadow-inner">
+                  <FileText className="w-8 h-8" />
                 </div>
-
-                {/* Center Camera Prompt */}
-                <div className="z-10 text-center space-y-2 bg-slate-900/85 backdrop-blur-md p-5 rounded-3xl border border-white/10 group-hover:scale-105 transition-transform max-w-[260px] mx-auto pointer-events-none">
-                  <div className="w-14 h-14 rounded-full bg-teal-600 text-white mx-auto flex items-center justify-center shadow-lg shadow-teal-600/30">
-                    <Camera className="w-7 h-7" />
-                  </div>
-                  <p className="text-sm font-black text-white">
-                    Сделать снимок камерой
+                <div className="space-y-1 max-w-sm">
+                  <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
+                    Нажмите на кнопку камеры ниже, чтобы сделать четкий снимок бланка
                   </p>
-                  <p className="text-[11px] text-slate-300">
-                    Нажмите для запуска нативной камеры телефона
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Поддерживаются лабораторные анализы крови, заключения врачей, рецепты и выписки
                   </p>
                 </div>
-              </label>
+              </div>
 
-              {/* Native Label Action Buttons */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* 1. Camera Native Label Button */}
-                <label className="flex items-center justify-center p-4 bg-teal-600 hover:bg-teal-700 text-white rounded-2xl cursor-pointer transition-colors shadow-lg shadow-teal-600/25 text-sm font-extrabold select-none">
-                  {/* Скрытый нативный инпут */}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    className="hidden"
-                    onChange={handleFileCapture}
-                  />
-                  {/* Иконка и текст кнопки */}
-                  <svg className="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-                  </svg>
-                  Сделать снимок
-                </label>
+              {/* Action Buttons: Native Green Shutter Button & Gallery Picker */}
+              <div className="flex flex-col items-center justify-center space-y-4 pt-2">
+                {/* 1. Green Circular Native Shutter Button */}
+                <div className="flex flex-col items-center gap-2">
+                  <label className="w-16 h-16 rounded-full bg-teal-600 hover:bg-teal-700 flex items-center justify-center cursor-pointer shadow-xl shadow-teal-600/30 active:scale-95 transition-all select-none">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="hidden"
+                      onChange={handleCapture}
+                    />
+                    <Camera className="w-8 h-8 text-white" />
+                  </label>
+                  <span className="text-xs font-black text-teal-700 dark:text-teal-400">
+                    Сделать снимок
+                  </span>
+                </div>
 
-                {/* 2. Gallery / File Native Label Button */}
-                <label className="flex items-center justify-center p-4 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-2xl cursor-pointer transition-colors border border-slate-200 dark:border-slate-700 text-sm font-extrabold select-none">
+                {/* 2. Secondary Button: Choose from gallery or PDF */}
+                <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 cursor-pointer transition-colors select-none">
                   <input
                     type="file"
                     accept="image/*,application/pdf"
                     className="hidden"
-                    onChange={handleFileCapture}
+                    onChange={handleCapture}
                   />
-                  <FolderOpen className="w-5 h-5 mr-2 text-teal-600" />
-                  Выбрать из файлов / PDF
+                  <FolderOpen className="w-4 h-4 text-teal-600" />
+                  <span>Или выбрать фото / PDF из галереи</span>
                 </label>
               </div>
             </div>
           )}
 
-          {/* STEP 2: PROCESS & OCR */}
+          {/* STEP 2: PROCESS & OCR — Предпросмотр сделанного фото */}
           {step === 'PROCESS' && (
             <div className="space-y-5">
               {/* Captured Image Preview with Filters */}
               {capturedImage && (
-                <div className="relative w-full max-h-60 rounded-2xl bg-slate-950 overflow-hidden border border-slate-200 dark:border-slate-700 flex items-center justify-center">
+                <div className="relative w-full max-h-64 rounded-2xl bg-slate-950 overflow-hidden border border-slate-200 dark:border-slate-700 flex items-center justify-center">
                   <img
                     src={capturedImage}
                     alt="Captured preview"
                     style={getFilterStyle()}
-                    className="w-full h-full max-h-60 object-contain transition-all duration-200"
+                    className="w-full h-full max-h-64 object-contain transition-all duration-200"
                   />
                   <div className="absolute top-2 right-2 px-2.5 py-1 rounded-xl bg-slate-900/80 backdrop-blur-md text-[10px] font-mono font-black text-teal-300 border border-white/10">
                     {fileType} • {(fileSize / 1024).toFixed(0)} KB
@@ -322,7 +301,7 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
                 <div className="flex items-center justify-between text-xs font-extrabold text-slate-700 dark:text-slate-300">
                   <span className="flex items-center gap-1.5">
                     <Sliders className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Фильтр улучшения скана:</span>
+                    <span>Улучшение скана:</span>
                   </span>
                   <div className="flex gap-1">
                     {(['COLOR', 'BW', 'ENHANCED'] as const).map((mode) => (
@@ -396,23 +375,29 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
           )}
         </div>
 
-        {/* Footer */}
+        {/* Footer with "Переснять" and "Использовать / Сохранить" */}
         {step === 'PROCESS' && (
           <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between gap-3 flex-shrink-0">
-            <button
-              type="button"
-              onClick={() => setStep('CAPTURE')}
-              className="flex-1 py-3 rounded-2xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-300 transition-colors cursor-pointer"
-            >
-              Переснять
-            </button>
+            {/* Native Label for "Переснять" to trigger camera immediately */}
+            <label className="flex-1 py-3 rounded-2xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-300 transition-colors cursor-pointer flex items-center justify-center gap-1.5 select-none">
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={handleCapture}
+              />
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Переснять</span>
+            </label>
+
             <button
               type="button"
               onClick={handleSaveToVault}
               className="flex-1 py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-extrabold shadow-md shadow-teal-600/20 active:scale-95 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>Сохранить в MedVault</span>
+              <span>Использовать / Сохранить</span>
             </button>
           </div>
         )}
