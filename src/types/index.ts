@@ -1,0 +1,174 @@
+export type DocumentCategory =
+  | 'LAB_RESULT'
+  | 'DOCTOR_SUMMARY'
+  | 'PRESCRIPTION'
+  | 'IMAGING'
+  | 'VACCINE'
+  | 'INSURANCE'
+  | 'OTHER';
+
+export type FileType = 'PDF' | 'JPG' | 'PNG' | 'DICOM' | 'UNKNOWN';
+
+export interface MedicalDocument {
+  id: string;
+  title: string;
+  category: DocumentCategory;
+  doctorOrClinic?: string;
+  documentDate: string; // ISO string YYYY-MM-DD
+  filePath: string;
+  fileType: FileType;
+  fileSize: number; // in bytes
+  thumbnailPath?: string;
+  tags: string[];
+  ocrRawText?: string;
+  isEncrypted: boolean;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type BiomarkerCategory =
+  | 'LIPIDS'
+  | 'GLUCOSE_METABOLISM'
+  | 'VITAMINS_MINERALS'
+  | 'HORMONES'
+  | 'CBC' // Complete Blood Count
+  | 'LIVER'
+  | 'KIDNEY'
+  | 'CARDIOVASCULAR'
+  | 'OTHER';
+
+export type BiomarkerStatus = 'NORMAL' | 'BORDERLINE' | 'OUT_OF_RANGE';
+
+export interface BiomarkerDefinition {
+  id: string;
+  code: string; // e.g. "VIT_D3", "GLUCOSE_FASTING", "FERRITIN", "CHOLESTEROL_LDL"
+  name: string;
+  category: BiomarkerCategory;
+  unit: string; // e.g. "ng/mL", "mg/dL", "mmol/L", "g/dL"
+  refMin: number;
+  refMax: number;
+  optimalMin?: number;
+  optimalMax?: number;
+  description?: string;
+}
+
+export interface BiomarkerReading {
+  id: string;
+  biomarkerId: string;
+  biomarkerCode: string;
+  documentId?: string; // linked source lab report
+  value: number;
+  unit: string;
+  status: BiomarkerStatus;
+  recordedDate: string; // ISO string YYYY-MM-DD
+  notes?: string;
+  createdAt: string;
+}
+
+export interface BiomarkerTrend {
+  biomarker: BiomarkerDefinition;
+  latestReading?: BiomarkerReading;
+  previousReading?: BiomarkerReading;
+  readings: BiomarkerReading[];
+  trendDirection: 'UP' | 'DOWN' | 'STABLE';
+}
+
+export type AppointmentStatus = 'SCHEDULED' | 'COMPLETED' | 'CANCELLED' | 'RESCHEDULED';
+
+export interface PreVisitChecklistItem {
+  id: string;
+  text: string;
+  isCompleted: boolean;
+  category: 'QUESTION_FOR_DOCTOR' | 'FASTING_OR_TEST' | 'DOCUMENT_TO_BRING' | 'OTHER';
+}
+
+export interface Appointment {
+  id: string;
+  doctorName: string;
+  specialty: string; // e.g. "Cardiologist", "Endocrinologist", "General Practitioner"
+  clinicName?: string;
+  clinicAddress?: string;
+  appointmentDate: string; // ISO timestamp
+  status: AppointmentStatus;
+  reasonForVisit: string;
+  followUpIntervalMonths?: number; // e.g. "6" for follow-up in 6 months
+  reminderEnabled: boolean;
+  checklist: PreVisitChecklistItem[];
+  linkedDocumentIds?: string[];
+  postVisitNotes?: string;
+  createdAt: string;
+}
+
+export interface Medication {
+  id: string;
+  name: string;
+  dosage: string; // e.g. "500 mg"
+  frequency: string; // e.g. "Twice daily with meals"
+  startDate: string;
+  endDate?: string;
+  prescribedBy?: string;
+  linkedDocumentId?: string;
+  isActive: boolean;
+  reminderTimes?: string[]; // e.g. ["08:00", "20:00"]
+}
+
+export type BloodType = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-' | 'UNKNOWN';
+
+export interface EmergencyContact {
+  id: string;
+  name: string;
+  relationship: string; // e.g. "Spouse", "Parent", "Sibling"
+  phoneNumber: string;
+  isPrimary: boolean;
+}
+
+export interface EmergencyProfile {
+  id: string;
+  fullName: string;
+  dateOfBirth: string;
+  bloodType: BloodType;
+  heightCm?: number;
+  weightKg?: number;
+  allergies: string[]; // e.g. ["Penicillin", "Peanuts"]
+  chronicConditions: string[]; // e.g. ["Asthma", "Hypertension"]
+  activeMedications: string[]; // e.g. ["Metformin 500mg", "Lisinopril 10mg"]
+  emergencyContacts: EmergencyContact[];
+  insuranceProvider?: string;
+  insurancePolicyNumber?: string;
+  isOrganDonor: boolean;
+  isOnboarded?: boolean;
+  additionalMedicalNotes?: string;
+  updatedAt: string;
+}
+
+export interface SecuritySettings {
+  id: string; // 'default'
+  biometricsEnabled: boolean;
+  autoLockDelaySeconds: number; // 0 = Immediate, 60 = 1 min, 300 = 5 min
+  isVaultEncrypted: boolean;
+  cloudBackupProvider: 'NONE' | 'ICLOUD' | 'GOOGLE_DRIVE' | 'WEBDAV';
+  lastBackupDate?: string;
+}
+
+export interface VaultBackupPayload {
+  version: number;
+  appName: 'MedVault';
+  exportedAt: string;
+  isEncrypted: boolean;
+  documents: MedicalDocument[];
+  biomarkers: BiomarkerDefinition[];
+  biomarkerReadings: BiomarkerReading[];
+  appointments: Appointment[];
+  medications: Medication[];
+  emergencyProfile: EmergencyProfile | null;
+  securitySettings: SecuritySettings | null;
+}
+
+export interface GoogleDriveBackupFile {
+  id: string;
+  name: string;
+  size?: string;
+  createdTime: string;
+  modifiedTime: string;
+}

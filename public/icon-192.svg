@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+  <defs>
+    <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0E7490" />
+      <stop offset="50%" stop-color="#0F766E" />
+      <stop offset="100%" stop-color="#115E59" />
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="48" fill="url(#grad)" />
+  <g transform="translate(40, 32) scale(0.22)">
+    <path d="M250 40 L450 110 C450 330 250 460 250 460 C250 460 50 330 50 110 Z" fill="#FFFFFF" fill-opacity="0.15" stroke="#FFFFFF" stroke-width="24" stroke-linejoin="round" />
+    <rect x="215" y="150" width="70" height="200" rx="20" fill="#FFFFFF" />
+    <rect x="150" y="215" width="200" height="70" rx="20" fill="#FFFFFF" />
+    <circle cx="250" cy="250" r="16" fill="#0F766E" />
+  </g>
+</svg>

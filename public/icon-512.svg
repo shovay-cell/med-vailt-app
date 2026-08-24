@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0E7490" />
+      <stop offset="50%" stop-color="#0F766E" />
+      <stop offset="100%" stop-color="#115E59" />
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="16" stdDeviation="24" flood-color="#000" flood-opacity="0.3" />
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="128" fill="url(#grad)" />
+  <g filter="url(#shadow)" transform="translate(106, 86) scale(0.6)">
+    <!-- Shield / Vault Symbol -->
+    <path d="M250 40 L450 110 C450 330 250 460 250 460 C250 460 50 330 50 110 Z" fill="#FFFFFF" fill-opacity="0.15" stroke="#FFFFFF" stroke-width="24" stroke-linejoin="round" />
+    <!-- Medical Cross -->
+    <rect x="215" y="150" width="70" height="200" rx="20" fill="#FFFFFF" />
+    <rect x="150" y="215" width="200" height="70" rx="20" fill="#FFFFFF" />
+    <!-- Pulse Line in Center -->
+    <circle cx="250" cy="250" r="16" fill="#0F766E" />
+  </g>
+</svg>
