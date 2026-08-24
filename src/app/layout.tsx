@@ -37,7 +37,7 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
       </head>
-      <body className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased select-none sm:select-auto">
+      <body className="min-h-screen bg-gradient-to-b from-[#E8F4FA] via-[#F3F9FD] to-[#E9F3F9] dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased select-none sm:select-auto">
         {children}
 
         {/* PWA Service Worker Registration */}
