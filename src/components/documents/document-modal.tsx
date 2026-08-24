@@ -136,19 +136,29 @@ export function DocumentModal({ document, onClose, onEdit, onDelete }: DocumentM
           </div>
 
           {/* Document Preview Box */}
-          <div className="p-6 rounded-3xl bg-slate-100 dark:bg-slate-800 border-2 border-dashed border-slate-300 dark:border-slate-700 flex flex-col items-center justify-center text-center space-y-3 min-h-[160px]">
-            <div className="w-12 h-12 rounded-2xl bg-white dark:bg-slate-900 flex items-center justify-center text-teal-600 shadow-md">
-              <FileText className="w-6 h-6" />
+          {document.filePath && document.filePath.startsWith('data:image/') ? (
+            <div className="rounded-3xl bg-slate-950 overflow-hidden border border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center">
+              <img
+                src={document.filePath}
+                alt={document.title}
+                className="w-full max-h-80 object-contain"
+              />
             </div>
-            <div>
-              <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
-                Защищенный предпросмотр документа
-              </p>
-              <p className="text-xs text-slate-400 font-medium">
-                Файл хранится в локальной директории устройства с нулевым доступом облака
-              </p>
+          ) : (
+            <div className="p-6 rounded-3xl bg-slate-100 dark:bg-slate-800 border-2 border-dashed border-slate-300 dark:border-slate-700 flex flex-col items-center justify-center text-center space-y-3 min-h-[160px]">
+              <div className="w-12 h-12 rounded-2xl bg-white dark:bg-slate-900 flex items-center justify-center text-teal-600 shadow-md">
+                <FileText className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
+                  Защищенный предпросмотр документа
+                </p>
+                <p className="text-xs text-slate-400 font-medium">
+                  Файл хранится в локальной базе устройства с нулевым доступом облака
+                </p>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* OCR Extracted Text & Structured Biomarkers */}
           {document.ocrRawText && (
