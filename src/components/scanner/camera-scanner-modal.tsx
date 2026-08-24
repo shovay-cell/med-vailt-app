@@ -1,23 +1,15 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { addDocument, addBiomarkerReading } from '@/lib/db';
 import { DocumentCategory, FileType } from '@/types';
 import {
   X,
   Camera,
-  Image as ImageIcon,
-  Sparkles,
-  Sliders,
-  SunMedium,
+  FolderOpen,
   CheckCircle2,
   FileSearch,
-  ScanLine,
-  Upload,
-  Layers,
-  FileCheck,
-  RotateCw,
-  FolderOpen,
+  Sliders,
 } from 'lucide-react';
 
 interface CameraScannerModalProps {
@@ -44,9 +36,6 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
     '25-OH Витамин D (D3+D2): 42.1 ng/mL [Референс: 30.0 - 100.0]\nФерритин: 78.4 ng/mL [Референс: 30.0 - 300.0]\nГлюкоза (венозная кровь): 4.8 mmol/L [Референс: 3.9 - 5.8]'
   );
 
-  const cameraInputRef = useRef<HTMLInputElement | null>(null);
-  const galleryInputRef = useRef<HTMLInputElement | null>(null);
-
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -55,8 +44,8 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  // Handle native camera capture / file picker upload
-  const handleFileCapture = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // 100% Native Mobile Capture via HTML5 Label & File Input
+  const handleCapture = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -76,31 +65,20 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
 
     const reader = new FileReader();
     reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
-      setCapturedImage(dataUrl);
+      const base64 = event.target?.result as string;
+      setCapturedImage(base64);
       setStep('PROCESS');
       setIsProcessingOcr(true);
 
-      // Simulate on-device OCR text extraction from document
+      // On-Device OCR parsing simulation
       setTimeout(() => {
         setIsProcessingOcr(false);
-      }, 900);
+      }, 800);
     };
     reader.readAsDataURL(file);
-  };
 
-  const handleTriggerCamera = () => {
-    if (cameraInputRef.current) {
-      cameraInputRef.current.value = '';
-      cameraInputRef.current.click();
-    }
-  };
-
-  const handleTriggerGallery = () => {
-    if (galleryInputRef.current) {
-      galleryInputRef.current.value = '';
-      galleryInputRef.current.click();
-    }
+    // Reset input value so re-capturing same file triggers onChange
+    e.target.value = '';
   };
 
   const handleSaveToVault = async () => {
@@ -121,7 +99,7 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
       tags: parsedTags.length > 0 ? parsedTags : ['Скан', 'OCR'],
       ocrRawText: ocrText,
       isEncrypted: true,
-      notes: 'Отсканировано и распознано через нативный мобильный сканер MedVault.',
+      notes: 'Отсканировано и сохранено через нативный мобильный сканер MedVault.',
     });
 
     // 2. If it's a lab result, automatically index structured readings into biomarker history
@@ -171,25 +149,6 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
       onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-150 cursor-pointer"
     >
-      {/* Hidden Native Mobile File Inputs */}
-      {/* Camera capture input: triggers phone's native camera directly with autofocus & HDR */}
-      <input
-        type="file"
-        accept="image/*"
-        capture="environment"
-        ref={cameraInputRef}
-        onChange={handleFileCapture}
-        className="hidden"
-      />
-      {/* Gallery / File picker input */}
-      <input
-        type="file"
-        accept="image/*,application/pdf"
-        ref={galleryInputRef}
-        onChange={handleFileCapture}
-        className="hidden"
-      />
-
       <div
         onClick={(e) => e.stopPropagation()}
         className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 cursor-default"
@@ -219,7 +178,7 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 transition-colors"
+            className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -227,14 +186,19 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
 
         {/* Body */}
         <div className="p-6 space-y-6 overflow-y-auto flex-1">
-          {/* STEP 1: CAPTURE */}
+          {/* STEP 1: CAPTURE via 100% Native Labels */}
           {step === 'CAPTURE' && (
             <div className="space-y-5">
-              {/* Interactive Viewfinder Box */}
-              <div
-                onClick={handleTriggerCamera}
-                className="relative w-full aspect-[4/3] rounded-3xl bg-slate-950 overflow-hidden border-2 border-dashed border-teal-500/50 hover:border-teal-400 shadow-inner flex flex-col items-center justify-center text-white cursor-pointer group transition-all"
-              >
+              {/* Central Viewfinder Native Label Trigger */}
+              <label className="relative w-full aspect-[4/3] rounded-3xl bg-slate-950 overflow-hidden border-2 border-dashed border-teal-500/50 hover:border-teal-400 shadow-inner flex flex-col items-center justify-center text-white cursor-pointer group transition-all block">
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={handleCapture}
+                />
+
                 {/* Auto-Crop Corner Guides */}
                 <div className="absolute inset-6 border-2 border-teal-400/70 rounded-2xl pointer-events-none flex flex-col justify-between p-2">
                   <div className="flex justify-between">
@@ -249,8 +213,8 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
                   </div>
                 </div>
 
-                {/* Center Camera Trigger Prompt */}
-                <div className="z-10 text-center space-y-2 bg-slate-900/85 backdrop-blur-md p-5 rounded-3xl border border-white/10 group-hover:scale-105 transition-transform max-w-[260px]">
+                {/* Center Camera Prompt */}
+                <div className="z-10 text-center space-y-2 bg-slate-900/85 backdrop-blur-md p-5 rounded-3xl border border-white/10 group-hover:scale-105 transition-transform max-w-[260px] mx-auto pointer-events-none">
                   <div className="w-14 h-14 rounded-full bg-teal-600 text-white mx-auto flex items-center justify-center shadow-lg shadow-teal-600/30">
                     <Camera className="w-7 h-7" />
                   </div>
@@ -261,27 +225,34 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
                     Нажмите для запуска нативной камеры телефона
                   </p>
                 </div>
-              </div>
+              </label>
 
-              {/* Action Buttons */}
+              {/* Native Label Action Buttons */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={handleTriggerCamera}
-                  className="py-3.5 px-4 rounded-2xl bg-gradient-to-r from-cyan-700 via-teal-600 to-teal-500 hover:from-cyan-800 hover:to-teal-600 text-white font-extrabold text-xs shadow-lg shadow-teal-600/25 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
+                {/* 1. Camera Native Label Button */}
+                <label className="py-3.5 px-4 rounded-2xl bg-gradient-to-r from-cyan-700 via-teal-600 to-teal-500 hover:from-cyan-800 hover:to-teal-600 text-white font-extrabold text-xs shadow-lg shadow-teal-600/25 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={handleCapture}
+                  />
                   <Camera className="w-4 h-4" />
                   <span>Открыть камеру</span>
-                </button>
+                </label>
 
-                <button
-                  type="button"
-                  onClick={handleTriggerGallery}
-                  className="py-3.5 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-extrabold text-xs border border-slate-200 dark:border-slate-700 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
+                {/* 2. Gallery / File Native Label Button */}
+                <label className="py-3.5 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-extrabold text-xs border border-slate-200 dark:border-slate-700 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="file"
+                    accept="image/*,application/pdf"
+                    className="hidden"
+                    onChange={handleCapture}
+                  />
                   <FolderOpen className="w-4 h-4 text-teal-600" />
                   <span>Выбрать из галереи / PDF</span>
-                </button>
+                </label>
               </div>
             </div>
           )}
@@ -423,7 +394,7 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
             <button
               type="button"
               onClick={() => setStep('CAPTURE')}
-              className="flex-1 py-3 rounded-2xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-300 transition-colors"
+              className="flex-1 py-3 rounded-2xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-300 transition-colors cursor-pointer"
             >
               Переснять
             </button>
