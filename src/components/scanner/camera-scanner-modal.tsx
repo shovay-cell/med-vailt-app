@@ -44,9 +44,9 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  // 100% Native Mobile Capture via HTML5 Label & File Input
-  const handleCapture = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  // 100% Native Mobile Capture via HTML5 input
+  const handleFileCapture = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
     if (!file) return;
 
     const isPdf = file.type.includes('pdf') || file.name.toLowerCase().endsWith('.pdf');
@@ -63,22 +63,24 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
         : `Скан документа • ${nowStr}`
     );
 
+    // Читаем файл как DataURL для предпросмотра/сохранения
     const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64 = event.target?.result as string;
-      setCapturedImage(base64);
+    reader.onload = (e) => {
+      const imageDataUrl = e.target?.result as string;
+      setCapturedImage(imageDataUrl);
       setStep('PROCESS');
       setIsProcessingOcr(true);
+      console.log('Фото захвачено:', imageDataUrl.substring(0, 50) + '...');
 
       // On-Device OCR parsing simulation
       setTimeout(() => {
         setIsProcessingOcr(false);
-      }, 800);
+      }, 700);
     };
     reader.readAsDataURL(file);
 
-    // Reset input value so re-capturing same file triggers onChange
-    e.target.value = '';
+    // Очисти инпут, чтобы можно было сделать фото снова
+    event.target.value = '';
   };
 
   const handleSaveToVault = async () => {
@@ -169,7 +171,7 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
               </h3>
               <p className="text-xs text-slate-400">
                 {step === 'CAPTURE'
-                  ? 'Нажмите для съёмки камерой или загрузки из файлов'
+                  ? 'Нажмите на кнопку для съёмки камерой или выбора файла'
                   : 'Улучшение четкости и распознавание показателей'}
               </p>
             </div>
@@ -191,12 +193,13 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
             <div className="space-y-5">
               {/* Central Viewfinder Native Label Trigger */}
               <label className="relative w-full aspect-[4/3] rounded-3xl bg-slate-950 overflow-hidden border-2 border-dashed border-teal-500/50 hover:border-teal-400 shadow-inner flex flex-col items-center justify-center text-white cursor-pointer group transition-all block">
+                {/* Скрытый нативный инпут */}
                 <input
                   type="file"
                   accept="image/*"
                   capture="environment"
                   className="hidden"
-                  onChange={handleCapture}
+                  onChange={handleFileCapture}
                 />
 
                 {/* Auto-Crop Corner Guides */}
@@ -230,28 +233,33 @@ export function CameraScannerModal({ onClose, onScanComplete }: CameraScannerMod
               {/* Native Label Action Buttons */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* 1. Camera Native Label Button */}
-                <label className="py-3.5 px-4 rounded-2xl bg-gradient-to-r from-cyan-700 via-teal-600 to-teal-500 hover:from-cyan-800 hover:to-teal-600 text-white font-extrabold text-xs shadow-lg shadow-teal-600/25 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer select-none">
+                <label className="flex items-center justify-center p-4 bg-teal-600 hover:bg-teal-700 text-white rounded-2xl cursor-pointer transition-colors shadow-lg shadow-teal-600/25 text-sm font-extrabold select-none">
+                  {/* Скрытый нативный инпут */}
                   <input
                     type="file"
                     accept="image/*"
                     capture="environment"
                     className="hidden"
-                    onChange={handleCapture}
+                    onChange={handleFileCapture}
                   />
-                  <Camera className="w-4 h-4" />
-                  <span>Открыть камеру</span>
+                  {/* Иконка и текст кнопки */}
+                  <svg className="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                  Сделать снимок
                 </label>
 
                 {/* 2. Gallery / File Native Label Button */}
-                <label className="py-3.5 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-extrabold text-xs border border-slate-200 dark:border-slate-700 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer select-none">
+                <label className="flex items-center justify-center p-4 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-2xl cursor-pointer transition-colors border border-slate-200 dark:border-slate-700 text-sm font-extrabold select-none">
                   <input
                     type="file"
                     accept="image/*,application/pdf"
                     className="hidden"
-                    onChange={handleCapture}
+                    onChange={handleFileCapture}
                   />
-                  <FolderOpen className="w-4 h-4 text-teal-600" />
-                  <span>Выбрать из галереи / PDF</span>
+                  <FolderOpen className="w-5 h-5 mr-2 text-teal-600" />
+                  Выбрать из файлов / PDF
                 </label>
               </div>
             </div>
