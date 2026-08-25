@@ -716,38 +716,70 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                 </div>
               )}
 
-              {/* СТРУКТУРИРОВАННАЯ ВЫЖИМКА ВРАЧЕБНОГО ЗАКЛЮЧЕНИЯ */}
+              {/* СТРУКТУРИРОВАННАЯ ВЫЖИМКА ВРАЧЕБНОГО ЗАКЛЮЧЕНИЯ / ЭМГ */}
               {consultationSummary && (
-                <div className="p-4 rounded-3xl bg-sky-50/80 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900/60 space-y-3">
+                <div className="p-4 rounded-3xl bg-gradient-to-br from-sky-50 to-teal-50 dark:from-sky-950/40 dark:to-teal-950/40 border border-sky-200 dark:border-sky-900/60 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Stethoscope className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                       <h4 className="text-xs font-black uppercase tracking-wider text-sky-900 dark:text-sky-200">
-                        Выжимка заключения врача
+                        Выжимка из заключения (סיכום הבדיקה)
                       </h4>
                     </div>
-                    {consultationSummary.diagnosisCode && (
-                      <span className="px-2.5 py-0.5 rounded-full bg-sky-500 text-white font-mono text-[10px] font-extrabold shadow-sm">
-                        Код: {consultationSummary.diagnosisCode}
+                    {consultationSummary.specialty && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-sky-500 text-white text-[10px] font-extrabold shadow-sm">
+                        {consultationSummary.specialty}
                       </span>
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                    <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-0.5">
-                      <span className="text-[10px] font-black uppercase text-slate-400 block">Основной диагноз</span>
-                      <p className="font-bold text-slate-900 dark:text-slate-100">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-1">
+                      <span className="text-[10px] font-black uppercase text-slate-400 block">
+                        Ключевой вывод / Диагноз (סיכום)
+                      </span>
+                      <p className="font-extrabold text-slate-900 dark:text-slate-100 leading-snug">
                         {consultationSummary.primaryDiagnosis}
                       </p>
                     </div>
 
-                    <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-0.5">
-                      <span className="text-[10px] font-black uppercase text-slate-400 block">Жалобы пациента</span>
-                      <p className="font-medium text-slate-700 dark:text-slate-300 line-clamp-2">
-                        {consultationSummary.complaints}
+                    <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-1">
+                      <span className="text-[10px] font-black uppercase text-slate-400 block">
+                        Клиника / Медцентр
+                      </span>
+                      <p className="font-bold text-slate-800 dark:text-slate-200">
+                        {consultationSummary.clinic || doctorOrClinic || 'Медицинский центр'}
                       </p>
                     </div>
                   </div>
+
+                  {consultationSummary.complaints && (
+                    <div className="p-3 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-sky-100 dark:border-sky-900/60 text-xs space-y-0.5">
+                      <span className="text-[10px] font-black uppercase text-slate-400 block">
+                        Цель исследования / Симптомы
+                      </span>
+                      <p className="font-medium text-slate-700 dark:text-slate-300">
+                        {consultationSummary.complaints}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Ранее пройденные процедуры */}
+                  {consultationSummary.pastExaminations && consultationSummary.pastExaminations.length > 0 && (
+                    <div className="p-3 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-sky-100 dark:border-sky-900/60 text-xs space-y-1">
+                      <span className="text-[10px] font-black uppercase text-slate-400 block">
+                        Результаты исследования:
+                      </span>
+                      <div className="space-y-1">
+                        {consultationSummary.pastExaminations.map((exam, idx) => (
+                          <div key={idx} className="flex items-center justify-between text-[11px] p-1.5 rounded-xl bg-slate-50 dark:bg-slate-800">
+                            <span className="font-bold text-slate-800 dark:text-slate-200">{exam.testName}</span>
+                            <span className="text-emerald-700 dark:text-emerald-300 font-bold">{exam.result}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Назначенное лечение */}
                   {consultationSummary.prescribedTreatments && consultationSummary.prescribedTreatments.length > 0 && (
