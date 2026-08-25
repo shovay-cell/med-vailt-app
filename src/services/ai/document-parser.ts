@@ -90,6 +90,47 @@ async function getHistoricalBiomarkersContext(): Promise<string> {
 }
 
 /**
+ * Vercel serverless functions hard-cap request bodies at ~4.5MB (FUNCTION_PAYLOAD_TOO_LARGE).
+ * A real phone camera photo routinely exceeds that once base64-encoded, so downscale/recompress
+ * client-side before it ever reaches the API route. The original file stored on the document is
+ * untouched — only the copy sent for AI analysis is shrunk.
+ */
+async function compressImageForApi(dataUrl: string, maxDimension = 1800): Promise<string> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return dataUrl;
+
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.onload = () => {
+      let { width, height } = img;
+      const scale = Math.min(1, maxDimension / Math.max(width, height));
+      width = Math.max(1, Math.round(width * scale));
+      height = Math.max(1, Math.round(height * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(dataUrl);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, width, height);
+
+      let quality = 0.82;
+      let result = canvas.toDataURL('image/jpeg', quality);
+      // Keep shrinking until comfortably under Vercel's ~4.5MB function payload limit
+      while (result.length > 3.5 * 1024 * 1024 && quality > 0.35) {
+        quality -= 0.15;
+        result = canvas.toDataURL('image/jpeg', quality);
+      }
+      resolve(result);
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+/**
  * Direct Multimodal Gemini API Pipeline with Historical Trend Context & Fallbacks
  */
 export async function analyzeDocumentWithAI(
@@ -107,6 +148,11 @@ export async function analyzeDocumentWithAI(
       ? localStorage.getItem('gemini_api_key') || localStorage.getItem('medvault_gemini_api_key')
       : null) ||
     '';
+
+  if (mimeType.startsWith('image/')) {
+    base64Data = await compressImageForApi(base64Data);
+    mimeType = 'image/jpeg';
+  }
 
   const cleanBase64 = base64Data.includes('base64,') ? base64Data.split('base64,')[1] : base64Data;
   const historyContext = await getHistoricalBiomarkersContext();
