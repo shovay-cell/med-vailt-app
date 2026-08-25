@@ -119,6 +119,25 @@ export async function deleteBiomarkerReading(id: string): Promise<void> {
 }
 
 // Appointment CRUD operations
+export async function addAppointment(
+  app: Omit<Appointment, 'id' | 'createdAt'>
+): Promise<Appointment> {
+  const newApp: Appointment = {
+    ...app,
+    id: `app-${Date.now()}`,
+    createdAt: new Date().toISOString(),
+  };
+  await db.appointments.put(newApp);
+  return newApp;
+}
+
+export async function updateAppointment(
+  id: string,
+  updates: Partial<Appointment>
+): Promise<void> {
+  await db.appointments.update(id, updates);
+}
+
 export async function updateAppointmentChecklist(
   appointmentId: string,
   itemId: string,
