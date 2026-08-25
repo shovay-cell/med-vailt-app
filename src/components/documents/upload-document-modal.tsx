@@ -1,8 +1,14 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { addDocument, addBiomarkerReadings, db } from '@/lib/db';
-import { DocumentCategory, FileType, ParsedBiomarkerRow, BiomarkerStatus } from '@/types';
+import { addDocument, addBiomarkerReadings, addAppointment, db } from '@/lib/db';
+import {
+  DocumentCategory,
+  FileType,
+  ParsedBiomarkerRow,
+  BiomarkerStatus,
+  ConsultationSummary,
+} from '@/types';
 import { parseMedicalDocument } from '@/services/ai/document-parser';
 import { InfoTooltip, TOOLTIPS } from '@/components/common/info-tooltip';
 import {
@@ -25,6 +31,10 @@ import {
   Activity,
   Edit3,
   Loader2,
+  Stethoscope,
+  ClipboardList,
+  History,
+  CalendarPlus,
 } from 'lucide-react';
 
 interface UploadDocumentModalProps {
@@ -48,8 +58,10 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
   const [documentDate, setDocumentDate] = useState(new Date().toISOString().split('T')[0]);
   const [doctorOrClinic, setDoctorOrClinic] = useState('');
   const [tagsInput, setTagsInput] = useState('');
+  const [diagnosisCode, setDiagnosisCode] = useState('');
   const [notes, setNotes] = useState('');
   const [parsedBiomarkers, setParsedBiomarkers] = useState<ParsedBiomarkerRow[]>([]);
+  const [consultationSummary, setConsultationSummary] = useState<ConsultationSummary | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -147,7 +159,9 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
       setDocumentDate(parsed.documentDate);
       if (parsed.doctorOrClinic) setDoctorOrClinic(parsed.doctorOrClinic);
       if (parsed.tags && parsed.tags.length > 0) setTagsInput(parsed.tags.join(', '));
+      if (parsed.diagnosisCode) setDiagnosisCode(parsed.diagnosisCode);
       setParsedBiomarkers(parsed.biomarkers || []);
+      setConsultationSummary(parsed.summary || null);
     } catch (err) {
       console.error('AI Extraction error:', err);
     } finally {
@@ -179,7 +193,6 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
     setFileType('JPG');
     setFileSize(Math.round((dataUrl.length * 3) / 4));
 
-    // Convert dataUrl to a File object for parser
     const byteString = atob(dataUrl.split(',')[1]);
     const ab = new ArrayBuffer(byteString.length);
     const ia = new Uint8Array(ab);
@@ -192,7 +205,6 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
     runAiExtractionPipeline(photoFile, dataUrl);
   };
 
-  // Process File from Input / Native Camera
   const processSelectedFile = (file: File) => {
     const isPdf = file.type.includes('pdf') || file.name.toLowerCase().endsWith('.pdf');
     const isPng = file.type.includes('png');
@@ -239,7 +251,6 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
     const updated = [...parsedBiomarkers];
     const item = { ...updated[index], [field]: val };
 
-    // Re-evaluate status if value or ref range changed
     if (field === 'value' || field === 'refMin' || field === 'refMax') {
       const v = Number(item.value);
       const min = Number(item.refMin);
@@ -284,9 +295,12 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
         .map((t) => t.trim().replace(/^#/, ''))
         .filter((t) => t.length > 0);
 
-      const ocrSummary = parsedBiomarkers.length > 0
-        ? parsedBiomarkers.map((b) => `${b.name}: ${b.value} ${b.unit} [${b.refMin} - ${b.refMax}]`).join('\n')
-        : undefined;
+      const ocrSummary =
+        consultationSummary
+          ? `Диагноз: ${consultationSummary.primaryDiagnosis} (Код: ${consultationSummary.diagnosisCode || '—'})\nЖалобы: ${consultationSummary.complaints || '—'}`
+          : parsedBiomarkers.length > 0
+          ? parsedBiomarkers.map((b) => `${b.name}: ${b.value} ${b.unit} [${b.refMin} - ${b.refMax}]`).join('\n')
+          : undefined;
 
       const doc = await addDocument({
         title: documentTitle.trim() || 'Медицинский документ',
@@ -297,12 +311,14 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
         fileSize,
         doctorOrClinic: doctorOrClinic.trim() || undefined,
         tags: parsedTags.length > 0 ? parsedTags : ['Документ'],
+        diagnosisCode: diagnosisCode.trim() || undefined,
+        summary: consultationSummary || undefined,
         notes: notes.trim() || undefined,
         ocrRawText: ocrSummary,
         isEncrypted: true,
       });
 
-      // Save extracted biomarkers into db.biomarkerReadings
+      // 1. Save extracted biomarkers into db.biomarkerReadings
       if (category === 'LAB_RESULT' && parsedBiomarkers.length > 0) {
         const readingsToInsert = parsedBiomarkers.map((b) => ({
           biomarkerId: `bio-${b.code.toLowerCase().replace(/_/g, '-')}`,
@@ -317,7 +333,6 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
 
         await addBiomarkerReadings(readingsToInsert);
 
-        // Also register any custom biomarkers into db.biomarkers if not yet present
         for (const b of parsedBiomarkers) {
           const exists = await db.biomarkers.where('code').equals(b.code).first();
           if (!exists) {
@@ -332,6 +347,37 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
               description: `Лабораторный показатель: ${b.name}`,
             });
           }
+        }
+      }
+
+      // 2. Automatically create upcoming appointments from doctor's referrals!
+      if (consultationSummary?.referrals && consultationSummary.referrals.length > 0) {
+        for (const ref of consultationSummary.referrals) {
+          await addAppointment({
+            doctorName: ref.title,
+            specialty: ref.specialtyOrTest,
+            clinicName: consultationSummary.clinic || 'По направлению врача',
+            appointmentDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+            status: 'SCHEDULED',
+            reasonForVisit: `Направление из заключения: ${ref.title} (Код: ${ref.referralCode || '—'})`,
+            followUpIntervalMonths: 6,
+            reminderEnabled: true,
+            linkedDocumentIds: [doc.id],
+            checklist: [
+              {
+                id: `chk-${Date.now()}-1`,
+                text: `Взять направление (Код: ${ref.referralCode || '—'}) и выписку`,
+                isCompleted: false,
+                category: 'DOCUMENT_TO_BRING',
+              },
+              {
+                id: `chk-${Date.now()}-2`,
+                text: ref.notes || 'Записаться на процедуру / консультацию',
+                isCompleted: false,
+                category: 'QUESTION_FOR_DOCTOR',
+              },
+            ],
+          });
         }
       }
 
@@ -383,7 +429,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                 <InfoTooltip term={TOOLTIPS.OCR.term} explanation={TOOLTIPS.OCR.text} />
               </h3>
               <p className="text-xs text-slate-400">
-                {fileDataUrl ? 'Проверьте распознанные данные и показатели' : 'Сделайте снимок камерой или выберите файл'}
+                {fileDataUrl ? 'Проверьте распознанные данные и выжимку' : 'Сделайте снимок камерой или выберите файл'}
               </p>
             </div>
           </div>
@@ -585,6 +631,90 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                 )}
               </div>
 
+              {/* СТРУКТУРИРОВАННАЯ ВЫЖИМКА ВРАЧЕБНОГО ЗАКЛЮЧЕНИЯ */}
+              {consultationSummary && (
+                <div className="p-4 rounded-3xl bg-sky-50/80 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900/60 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Stethoscope className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                      <h4 className="text-xs font-black uppercase tracking-wider text-sky-900 dark:text-sky-200">
+                        Выжимка заключения врача
+                      </h4>
+                    </div>
+                    {consultationSummary.diagnosisCode && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-sky-500 text-white font-mono text-[10px] font-extrabold shadow-sm">
+                        Код: {consultationSummary.diagnosisCode}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-0.5">
+                      <span className="text-[10px] font-black uppercase text-slate-400 block">Основной диагноз</span>
+                      <p className="font-bold text-slate-900 dark:text-slate-100">
+                        {consultationSummary.primaryDiagnosis}
+                      </p>
+                    </div>
+
+                    <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-0.5">
+                      <span className="text-[10px] font-black uppercase text-slate-400 block">Жалобы пациента</span>
+                      <p className="font-medium text-slate-700 dark:text-slate-300 line-clamp-2">
+                        {consultationSummary.complaints}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Связанные прошлые обследования */}
+                  {consultationSummary.pastExaminations && consultationSummary.pastExaminations.length > 0 && (
+                    <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-1.5 text-xs">
+                      <span className="text-[10px] font-black uppercase text-slate-400 flex items-center gap-1">
+                        <History className="w-3 h-3 text-sky-500" />
+                        <span>Связанные прошлые обследования:</span>
+                      </span>
+                      <div className="space-y-1">
+                        {consultationSummary.pastExaminations.map((ex, idx) => (
+                          <div key={idx} className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-slate-800 dark:text-slate-200">
+                              {ex.testName} ({ex.dateStr || '—'})
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 font-bold text-[10px]">
+                              {ex.result}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Направления и план */}
+                  {consultationSummary.referrals && consultationSummary.referrals.length > 0 && (
+                    <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-1.5 text-xs">
+                      <span className="text-[10px] font-black uppercase text-sky-600 dark:text-sky-400 flex items-center gap-1">
+                        <CalendarPlus className="w-3 h-3" />
+                        <span>Направления (автоматически добавятся в визиты):</span>
+                      </span>
+                      <div className="space-y-1">
+                        {consultationSummary.referrals.map((ref, idx) => (
+                          <div key={idx} className="flex items-center justify-between text-[11px] p-1.5 rounded-xl bg-slate-50 dark:bg-slate-800">
+                            <div>
+                              <span className="font-bold text-slate-800 dark:text-slate-200 block">
+                                {ref.title}
+                              </span>
+                              {ref.notes && <span className="text-[10px] text-slate-400">{ref.notes}</span>}
+                            </div>
+                            {ref.referralCode && (
+                              <span className="px-2 py-0.5 rounded-lg bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300 font-mono font-bold text-[10px]">
+                                Код: {ref.referralCode}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Поля параметров */}
               <div className="space-y-3">
                 <div>
@@ -596,7 +726,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                     required
                     value={documentTitle}
                     onChange={(e) => setDocumentTitle(e.target.value)}
-                    placeholder="Например: Биохимический анализ крови"
+                    placeholder="Например: Заключение невролога: Д-р Даниэль Гирис"
                     className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
                   />
                 </div>
@@ -611,8 +741,8 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                       onChange={(e) => setCategory(e.target.value as DocumentCategory)}
                       className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
                     >
+                      <option value="DOCTOR_SUMMARY">Заключение / Консультация</option>
                       <option value="LAB_RESULT">Лабораторные анализы</option>
-                      <option value="DOCTOR_SUMMARY">Заключение врача</option>
                       <option value="PRESCRIPTION">Рецепт / Назначение</option>
                       <option value="IMAGING">Снимок (МРТ / КТ / УЗИ)</option>
                       <option value="VACCINE">Вакцинация</option>
@@ -638,13 +768,13 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                   <div>
                     <label className="block text-xs font-black uppercase text-slate-400 mb-1 flex items-center gap-1">
                       <Building2 className="w-3 h-3 text-slate-400" />
-                      <span>Лаборатория / Клиника</span>
+                      <span>Врач / Клиника</span>
                     </label>
                     <input
                       type="text"
                       value={doctorOrClinic}
                       onChange={(e) => setDoctorOrClinic(e.target.value)}
-                      placeholder="Инвитро, Гемотест, Медси..."
+                      placeholder="Д-р Даниэль Гирис..."
                       className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none"
                     />
                   </div>
@@ -652,13 +782,13 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                   <div>
                     <label className="block text-xs font-black uppercase text-slate-400 mb-1 flex items-center gap-1">
                       <Tag className="w-3 h-3 text-slate-400" />
-                      <span>Теги</span>
+                      <span>Теги / Коды диагноза</span>
                     </label>
                     <input
                       type="text"
                       value={tagsInput}
                       onChange={(e) => setTagsInput(e.target.value)}
-                      placeholder="Кровь, Биохимия..."
+                      placeholder="Невролог, 7820 - PARESTHESIA..."
                       className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none"
                     />
                   </div>
@@ -703,7 +833,6 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                           </div>
 
                           <div className="flex items-center gap-2 flex-wrap">
-                            {/* Значение */}
                             <div className="flex items-center gap-1">
                               <input
                                 type="number"
@@ -720,7 +849,6 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                               />
                             </div>
 
-                            {/* Референс [Мин - Макс] */}
                             <div className="flex items-center gap-1 text-[10px] text-slate-400">
                               <span>[</span>
                               <input
@@ -741,7 +869,6 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                               <span>]</span>
                             </div>
 
-                            {/* Статус бейдж */}
                             {row.status === 'NORMAL' ? (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                                 Норма
@@ -756,7 +883,6 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                               </span>
                             )}
 
-                            {/* Удалить строку */}
                             <button
                               type="button"
                               onClick={() => handleRemoveBiomarkerRow(idx)}
@@ -796,6 +922,8 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                 setFileDataUrl(null);
                 setFileName('');
                 setParsedBiomarkers([]);
+                setConsultationSummary(null);
+                setDiagnosisCode('');
               }}
               className="flex-1 py-3 rounded-2xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-300 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
             >

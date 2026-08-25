@@ -15,6 +15,8 @@ import {
   Trash2,
   Edit3,
   FileCheck,
+  Stethoscope,
+  Activity,
 } from 'lucide-react';
 
 interface DocumentCardProps {
@@ -27,6 +29,7 @@ interface DocumentCardProps {
 export function DocumentCard({ document, onClick, onEdit, onDelete }: DocumentCardProps) {
   const categoryConfig = COLORS.categories[document.category] || COLORS.categories.OTHER;
   const isImage = document.filePath && document.filePath.startsWith('data:image/');
+  const code = document.diagnosisCode || document.summary?.diagnosisCode;
 
   return (
     <div
@@ -47,6 +50,13 @@ export function DocumentCard({ document, onClick, onEdit, onDelete }: DocumentCa
             <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-mono font-bold uppercase">
               {document.fileType}
             </span>
+
+            {/* Diagnosis Code Badge */}
+            {code && (
+              <span className="px-2.5 py-0.5 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-900 font-mono font-black text-[10px]">
+                {document.summary?.primaryDiagnosis ? `${code} • ${document.summary.primaryDiagnosis.split(' ')[0]}` : `Код: ${code}`}
+              </span>
+            )}
 
             {document.category === 'IMAGING' && (
               <InfoTooltip term={TOOLTIPS.MRI_CT.term} explanation={TOOLTIPS.MRI_CT.text} />
@@ -134,8 +144,23 @@ export function DocumentCard({ document, onClick, onEdit, onDelete }: DocumentCa
           </div>
         </div>
 
-        {/* OCR Raw Text Preview snippet if available */}
-        {document.ocrRawText && (
+        {/* Summary Snippet for Consultations */}
+        {document.summary && (
+          <div className="p-2.5 rounded-2xl bg-sky-50/60 dark:bg-slate-800/60 border border-sky-100/60 dark:border-slate-800 text-[11px] space-y-1">
+            <div className="flex items-center gap-1 text-sky-700 dark:text-sky-300 font-extrabold">
+              <Stethoscope className="w-3.5 h-3.5" />
+              <span>{document.summary.primaryDiagnosis}</span>
+            </div>
+            {document.summary.complaints && (
+              <p className="text-slate-600 dark:text-slate-400 line-clamp-1 font-normal">
+                {document.summary.complaints}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* OCR Raw Text Preview snippet if available (for labs) */}
+        {!document.summary && document.ocrRawText && (
           <div className="p-2.5 rounded-2xl bg-sky-50/60 dark:bg-slate-800/60 border border-sky-100/60 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300 font-medium line-clamp-2 leading-relaxed">
             <span className="font-extrabold text-sky-600 dark:text-sky-400 mr-1 flex items-center gap-1 inline-flex">
               <span>OCR:</span>

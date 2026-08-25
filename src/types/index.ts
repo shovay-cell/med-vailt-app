@@ -20,6 +20,8 @@ export interface MedicalDocument {
   fileSize: number; // in bytes
   thumbnailPath?: string;
   tags: string[];
+  diagnosisCode?: string; // e.g. "7820" or "ICD-10"
+  summary?: ConsultationSummary;
   ocrRawText?: string;
   isEncrypted: boolean;
   notes?: string;
@@ -185,12 +187,40 @@ export interface ParsedBiomarkerRow {
   status: BiomarkerStatus;
 }
 
+export interface PastExaminationMention {
+  testName: string;
+  dateStr?: string;
+  result: string; // e.g. "в норме"
+}
+
+export interface ClinicalReferral {
+  id: string;
+  title: string;
+  specialtyOrTest: string;
+  referralCode?: string; // e.g. "70084"
+  notes?: string;
+  isAutoScheduled?: boolean;
+}
+
+export interface ConsultationSummary {
+  doctorName?: string;
+  specialty?: string;
+  clinic?: string;
+  primaryDiagnosis?: string;
+  diagnosisCode?: string; // e.g. "7820"
+  complaints?: string; // e.g. "Онемение во 2-м пальце левой и правой руки"
+  pastExaminations?: PastExaminationMention[];
+  referrals?: ClinicalReferral[];
+}
+
 export interface ParsedDocumentResult {
   title: string;
   category: DocumentCategory;
   documentDate: string;
   doctorOrClinic?: string;
   tags: string[];
+  diagnosisCode?: string;
+  summary?: ConsultationSummary;
   ocrRawText: string;
   biomarkers: ParsedBiomarkerRow[];
 }
