@@ -35,6 +35,9 @@ import {
   ClipboardList,
   History,
   CalendarPlus,
+  KeyRound,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 
 interface UploadDocumentModalProps {
@@ -51,6 +54,11 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
   const [fileType, setFileType] = useState<FileType>('JPG');
   const [fileSize, setFileSize] = useState<number>(0);
   const [isParsing, setIsParsing] = useState(false);
+  const [isAiPowered, setIsAiPowered] = useState(false);
+
+  // Gemini API Key State
+  const [geminiApiKey, setGeminiApiKey] = useState('');
+  const [showKeyConfig, setShowKeyConfig] = useState(false);
 
   // Form State
   const [documentTitle, setDocumentTitle] = useState('');
@@ -75,6 +83,24 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+
+  // Load API key from settings
+  useEffect(() => {
+    async function loadKey() {
+      try {
+        const s = await db.securitySettings.get('default');
+        if (s?.geminiApiKey) {
+          setGeminiApiKey(s.geminiApiKey);
+        } else if (typeof window !== 'undefined') {
+          const stored = localStorage.getItem('medvault_gemini_api_key');
+          if (stored) setGeminiApiKey(stored);
+        }
+      } catch (e) {
+        // ignore
+      }
+    }
+    loadKey();
+  }, []);
 
   // Close on Escape
   useEffect(() => {
@@ -149,11 +175,13 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
     setFacingMode(nextMode);
   };
 
-  // Process File with AI Parser
+  // Process File with REAL Gemini Multimodal AI Parser
   const runAiExtractionPipeline = async (file: File, dataUrl: string) => {
     setIsParsing(true);
     try {
-      const parsed = await parseMedicalDocument(file);
+      const parsed = await parseMedicalDocument(file, dataUrl, geminiApiKey);
+      console.log('AI Extraction Result:', parsed);
+
       setDocumentTitle(parsed.title);
       setCategory(parsed.category);
       setDocumentDate(parsed.documentDate);
@@ -162,6 +190,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
       if (parsed.diagnosisCode) setDiagnosisCode(parsed.diagnosisCode);
       setParsedBiomarkers(parsed.biomarkers || []);
       setConsultationSummary(parsed.summary || null);
+      setIsAiPowered(!!parsed.isAiPowered);
     } catch (err) {
       console.error('AI Extraction error:', err);
     } finally {
@@ -350,9 +379,8 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
         }
       }
 
-      // 2. Automatically create upcoming appointments and follow-up visit with prep checklist!
+      // 2. Automatically create upcoming appointments from doctor summary & prep checklist!
       if (consultationSummary) {
-        // Create follow-up appointment with full prep checklist
         if (consultationSummary.prepChecklist && consultationSummary.prepChecklist.length > 0) {
           await addAppointment({
             doctorName: `Повторный прием: ${consultationSummary.doctorName || 'Врач-специалист'}`,
@@ -429,14 +457,63 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setShowKeyConfig(!showKeyConfig)}
+              className="p-2 rounded-xl text-slate-400 hover:text-sky-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              title="Настройка Gemini API Key"
+            >
+              <KeyRound className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
+
+        {/* Настройка Gemini API Key (выпадающая плашка) */}
+        {showKeyConfig && (
+          <div className="p-4 bg-sky-50 dark:bg-sky-950/60 border-b border-sky-100 dark:border-sky-900/60 space-y-2 animate-in slide-in-from-top-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-sky-900 dark:text-sky-200 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-sky-500" />
+                <span>Google Gemini API Key (для мультимодального OCR)</span>
+              </span>
+              <span className="text-[10px] text-slate-400">Сохраняется локально</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="password"
+                value={geminiApiKey}
+                onChange={(e) => setGeminiApiKey(e.target.value)}
+                placeholder="AIzaSy..."
+                className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800 text-xs font-mono focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    if (typeof window !== 'undefined') {
+                      if (geminiApiKey) localStorage.setItem('medvault_gemini_api_key', geminiApiKey);
+                      else localStorage.removeItem('medvault_gemini_api_key');
+                    }
+                    await db.securitySettings.update('default', { geminiApiKey });
+                  } catch (e) {}
+                  setShowKeyConfig(false);
+                }}
+                className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-xs shadow-sm"
+              >
+                Сохранить
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Переключатель режимов (Камера / Файл) */}
         {!fileDataUrl && (
@@ -614,17 +691,30 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                 </div>
 
                 {isParsing ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-300 font-bold text-[10px] animate-pulse">
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                    <span>Распознавание...</span>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-300 font-bold text-xs animate-pulse">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>ИИ анализирует...</span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold text-[10px]">
                     <Sparkles className="w-3 h-3" />
-                    <span>Распознано ИИ</span>
+                    <span>{isAiPowered ? 'Gemini 2.0 Flash' : 'Распознано'}</span>
                   </span>
                 )}
               </div>
+
+              {/* Индикатор работы ИИ во время парсинга */}
+              {isParsing && (
+                <div className="p-4 rounded-3xl bg-gradient-to-r from-sky-500/10 via-teal-500/10 to-emerald-500/10 border border-sky-300/50 dark:border-sky-800/50 space-y-2 text-center animate-pulse">
+                  <div className="flex items-center justify-center gap-2 text-sky-700 dark:text-sky-300 font-black text-xs">
+                    <Sparkles className="w-4 h-4 animate-spin" />
+                    <span>ИИ анализирует документ... (распознавание текста и назначений)</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Извлечение диагнозов, медикаментов, направлений и лабораторных таблиц
+                  </p>
+                </div>
+              )}
 
               {/* СТРУКТУРИРОВАННАЯ ВЫЖИМКА ВРАЧЕБНОГО ЗАКЛЮЧЕНИЯ */}
               {consultationSummary && (
@@ -659,21 +749,21 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                     </div>
                   </div>
 
-                  {/* Связанные прошлые обследования */}
-                  {consultationSummary.pastExaminations && consultationSummary.pastExaminations.length > 0 && (
+                  {/* Назначенное лечение */}
+                  {consultationSummary.prescribedTreatments && consultationSummary.prescribedTreatments.length > 0 && (
                     <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-1.5 text-xs">
-                      <span className="text-[10px] font-black uppercase text-slate-400 flex items-center gap-1">
-                        <History className="w-3 h-3 text-sky-500" />
-                        <span>Связанные прошлые обследования:</span>
+                      <span className="text-[10px] font-black uppercase text-teal-600 dark:text-teal-400 flex items-center gap-1">
+                        <Activity className="w-3 h-3" />
+                        <span>Назначенные медикаменты:</span>
                       </span>
                       <div className="space-y-1">
-                        {consultationSummary.pastExaminations.map((ex, idx) => (
-                          <div key={idx} className="flex items-center justify-between text-[11px]">
+                        {consultationSummary.prescribedTreatments.map((trt, idx) => (
+                          <div key={idx} className="flex items-center justify-between text-[11px] p-1.5 rounded-xl bg-slate-50 dark:bg-slate-800">
                             <span className="font-bold text-slate-800 dark:text-slate-200">
-                              {ex.testName} ({ex.dateStr || '—'})
+                              {trt.name} ({trt.dosage})
                             </span>
-                            <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 font-bold text-[10px]">
-                              {ex.result}
+                            <span className="text-slate-500 font-medium">
+                              {trt.frequency}
                             </span>
                           </div>
                         ))}
@@ -681,25 +771,22 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                     </div>
                   )}
 
-                  {/* Направления и план */}
-                  {consultationSummary.referrals && consultationSummary.referrals.length > 0 && (
+                  {/* Чек-лист подготовки */}
+                  {consultationSummary.prepChecklist && consultationSummary.prepChecklist.length > 0 && (
                     <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-1.5 text-xs">
                       <span className="text-[10px] font-black uppercase text-sky-600 dark:text-sky-400 flex items-center gap-1">
                         <CalendarPlus className="w-3 h-3" />
-                        <span>Направления (автоматически добавятся в визиты):</span>
+                        <span>Чек-лист назначенных анализов и обследований:</span>
                       </span>
                       <div className="space-y-1">
-                        {consultationSummary.referrals.map((ref, idx) => (
+                        {consultationSummary.prepChecklist.map((task, idx) => (
                           <div key={idx} className="flex items-center justify-between text-[11px] p-1.5 rounded-xl bg-slate-50 dark:bg-slate-800">
-                            <div>
-                              <span className="font-bold text-slate-800 dark:text-slate-200 block">
-                                {ref.title}
-                              </span>
-                              {ref.notes && <span className="text-[10px] text-slate-400">{ref.notes}</span>}
-                            </div>
-                            {ref.referralCode && (
+                            <span className="font-bold text-slate-800 dark:text-slate-200">
+                              {task.text}
+                            </span>
+                            {task.referralCode && (
                               <span className="px-2 py-0.5 rounded-lg bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300 font-mono font-bold text-[10px]">
-                                Код: {ref.referralCode}
+                                Код: {task.referralCode}
                               </span>
                             )}
                           </div>

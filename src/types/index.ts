@@ -149,6 +149,7 @@ export interface SecuritySettings {
   biometricsEnabled: boolean;
   pinEnabled?: boolean;
   pinCode?: string; // 4-digit PIN e.g. "1234"
+  geminiApiKey?: string; // User-provided Gemini API Key for OCR & Medical Parsing
   autoLockDelaySeconds: number; // 0 = Immediate, 60 = 1 min, 300 = 5 min
   isVaultEncrypted: boolean;
   cloudBackupProvider: 'NONE' | 'ICLOUD' | 'GOOGLE_DRIVE' | 'WEBDAV';

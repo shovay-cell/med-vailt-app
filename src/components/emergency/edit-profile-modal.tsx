@@ -61,6 +61,24 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
   );
   const [isOrganDonor, setIsOrganDonor] = useState(profile?.isOrganDonor ?? false);
   const [notes, setNotes] = useState(profile?.additionalMedicalNotes || '');
+  const [geminiApiKey, setGeminiApiKey] = useState('');
+
+  // Load Gemini API Key
+  useEffect(() => {
+    async function loadSettings() {
+      try {
+        const s = await db.securitySettings.get('default');
+        if (s?.geminiApiKey) {
+          setGeminiApiKey(s.geminiApiKey);
+        } else if (typeof window !== 'undefined') {
+          setGeminiApiKey(localStorage.getItem('medvault_gemini_api_key') || '');
+        }
+      } catch (e) {
+        // ignore
+      }
+    }
+    loadSettings();
+  }, []);
 
   // Escape key handler
   useEffect(() => {
@@ -132,6 +150,21 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
     };
 
     await saveEmergencyProfile(updatedProfile);
+
+    // Save Gemini API Key in Dexie and LocalStorage
+    try {
+      if (typeof window !== 'undefined') {
+        if (geminiApiKey.trim()) {
+          localStorage.setItem('medvault_gemini_api_key', geminiApiKey.trim());
+        } else {
+          localStorage.removeItem('medvault_gemini_api_key');
+        }
+      }
+      await db.securitySettings.update('default', { geminiApiKey: geminiApiKey.trim() });
+    } catch (e) {
+      // ignore
+    }
+
     if (onSaved) onSaved();
     onClose();
   };
@@ -377,6 +410,28 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* Gemini API Key Section for Multimodal OCR */}
+          <div className="p-4 rounded-3xl bg-gradient-to-r from-sky-50 to-teal-50 dark:from-sky-950/40 dark:to-teal-950/40 border border-sky-200/80 dark:border-sky-900/60 space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-black uppercase tracking-wide text-sky-900 dark:text-sky-200">
+                Ключ Google Gemini API (для ИИ-парсинга документов)
+              </label>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                {geminiApiKey ? '✅ Ключ задан' : 'По умолчанию: системный ключ'}
+              </span>
+            </div>
+            <input
+              type="password"
+              value={geminiApiKey}
+              onChange={(e) => setGeminiApiKey(e.target.value)}
+              placeholder="AIzaSy... (оставьте пустым для ключа по умолчанию)"
+              className="w-full px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800 text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
+            />
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              Используется для точного распознавания таблиц анализов, диагнозов, медикаментов и направлений через Gemini 2.0 Flash Multimodal.
+            </p>
           </div>
 
           {/* Footer Submit */}
