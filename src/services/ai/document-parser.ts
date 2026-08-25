@@ -11,8 +11,6 @@ import {
 import { db } from '@/lib/db';
 import { normalizeBiomarkerName } from './biomarkerDictionary';
 
-export const DEFAULT_GEMINI_API_KEY = 'AIzaSyD9OWNgRbIvP7llqq1azGYuKKboNtX4mok';
-
 export interface GeminiAnalysisResponse {
   documentType?: 'doctor_summary' | 'lab_test' | 'prescription' | 'imaging' | 'other';
   documentTitle?: string;
@@ -100,15 +98,16 @@ export async function analyzeDocumentWithAI(
   mimeType: string = 'image/jpeg',
   userKey?: string
 ): Promise<GeminiAnalysisResponse> {
-  // Resolve API Key
+  // Resolve API Key safely from user settings, localStorage, or environment variables
   const apiKey =
     userKey ||
     (typeof window !== 'undefined'
       ? localStorage.getItem('gemini_api_key') || localStorage.getItem('medvault_gemini_api_key')
       : null) ||
     process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
+    process.env.VITE_GEMINI_API_KEY ||
     process.env.GEMINI_API_KEY ||
-    DEFAULT_GEMINI_API_KEY;
+    '';
 
   // Clean base64 (strip data:...;base64, prefix)
   const cleanBase64 = base64Data.includes('base64,') ? base64Data.split('base64,')[1] : base64Data;

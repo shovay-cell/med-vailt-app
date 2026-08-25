@@ -492,7 +492,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                 type="password"
                 value={geminiApiKey}
                 onChange={(e) => setGeminiApiKey(e.target.value)}
-                placeholder="AIzaSy..."
+                placeholder="Введите Gemini API Key..."
                 className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800 text-xs font-mono focus:outline-none"
               />
               <button

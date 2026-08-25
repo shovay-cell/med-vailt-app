@@ -426,7 +426,7 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
               type="password"
               value={geminiApiKey}
               onChange={(e) => setGeminiApiKey(e.target.value)}
-              placeholder="AIzaSy... (оставьте пустым для ключа по умолчанию)"
+              placeholder="Введите персональный ключ API (опционально)..."
               className="w-full px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800 text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
             />
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
