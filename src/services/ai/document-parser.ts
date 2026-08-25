@@ -9,6 +9,9 @@ import {
   PrescribedTreatmentItem,
 } from '@/types';
 import { db } from '@/lib/db';
+import { normalizeBiomarkerName } from './biomarkerDictionary';
+
+export const DEFAULT_GEMINI_API_KEY = 'AIzaSyD9OWNgRbIvP7llqq1azGYuKKboNtX4mok';
 
 export interface GeminiAnalysisResponse {
   documentType?: 'doctor_summary' | 'lab_test' | 'prescription' | 'imaging' | 'other';
@@ -51,76 +54,140 @@ export interface GeminiAnalysisResponse {
     refMax?: number;
     range?: string;
     status?: 'normal' | 'high' | 'low' | 'BORDERLINE' | 'OUT_OF_RANGE' | 'NORMAL';
+    trendComparison?: string; // e.g. "Выросло по сравнению с 14.01 (+0.8), улучшение"
   }[];
+  trendSummary?: string; // Overall trend vs past history
 }
 
 /**
- * Perform real multimodal AI analysis via Gemini API
+ * Gather recent historical biomarkers from IndexedDB to provide contextual clinical trend comparison
+ */
+async function getHistoricalBiomarkersContext(): Promise<string> {
+  try {
+    if (typeof window === 'undefined' || !db) return '';
+    const readings = await db.biomarkerReadings.toArray();
+    const biomarkers = await db.biomarkers.toArray();
+    if (!readings || readings.length === 0) return 'История предыдущих анализов: записей нет (первый анализ).';
+
+    // Group readings by biomarkerCode and sort by date descending
+    const byCode: Record<string, typeof readings> = {};
+    for (const r of readings) {
+      if (!byCode[r.biomarkerCode]) byCode[r.biomarkerCode] = [];
+      byCode[r.biomarkerCode].push(r);
+    }
+
+    const lines: string[] = [];
+    for (const [code, list] of Object.entries(byCode)) {
+      list.sort((a, b) => new Date(b.recordedDate).getTime() - new Date(a.recordedDate).getTime());
+      const latest = list[0];
+      const bio = biomarkers.find((b) => b.code === code);
+      const name = bio?.name || code;
+      lines.push(`• ${name} (${code}): ${latest.value} ${latest.unit} от ${latest.recordedDate} (норма: ${bio?.refMin ?? '—'}-${bio?.refMax ?? '—'})`);
+    }
+
+    return `Контекст предыдущих анализов пациента (последние значения):\n${lines.slice(0, 15).join('\n')}\nПроанализируй новый документ, сопоставь показатели с историей и определи динамику (улучшение, ухудшение, стабильно).`;
+  } catch (err) {
+    console.warn('Could not load historical context:', err);
+    return '';
+  }
+}
+
+/**
+ * Direct Multimodal Gemini API Pipeline with Historical Trend Context & Fallbacks
  */
 export async function analyzeDocumentWithAI(
   base64Data: string,
   mimeType: string = 'image/jpeg',
-  apiKey?: string
+  userKey?: string
 ): Promise<GeminiAnalysisResponse> {
-  // 1. Try server API route first (supports server env variables and avoids CORS)
-  try {
-    const res = await fetch('/api/analyze-document', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ base64Data, mimeType, apiKey }),
-    });
-
-    if (res.ok) {
-      const json = await res.json();
-      if (json.success && json.data) {
-        console.log('AI Extraction Result (via Next.js API):', json.data);
-        return json.data as GeminiAnalysisResponse;
-      }
-    }
-  } catch (err) {
-    console.warn('Server API route /api/analyze-document unavailable, trying direct client fetch...', err);
-  }
-
-  // 2. Direct client fallback if API key is provided directly in client
-  const activeKey =
-    apiKey ||
-    (typeof window !== 'undefined' ? localStorage.getItem('medvault_gemini_api_key') || '' : '') ||
+  // Resolve API Key
+  const apiKey =
+    userKey ||
+    (typeof window !== 'undefined'
+      ? localStorage.getItem('gemini_api_key') || localStorage.getItem('medvault_gemini_api_key')
+      : null) ||
     process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
-    '';
+    process.env.GEMINI_API_KEY ||
+    DEFAULT_GEMINI_API_KEY;
 
-  if (!activeKey) {
-    throw new Error('API Key для Gemini не найден. Укажите ключ в настройках или .env');
-  }
-
+  // Clean base64 (strip data:...;base64, prefix)
   const cleanBase64 = base64Data.includes('base64,') ? base64Data.split('base64,')[1] : base64Data;
-  const models = ['gemini-2.0-flash', 'gemini-1.5-flash'];
+
+  // Retrieve patient previous biomarker context
+  const historyContext = await getHistoricalBiomarkersContext();
+
+  const prompt = `Ты — ведущий медицинский ИИ-эксперт MedVault.
+Проанализируй прикрепленный медицинский скан/фото (анализы крови, мочи, гормоны, консультативное заключение врача / סיכום ביקור, рецепт, выписку).
+
+${historyContext ? `\n--- ПРЕДЫДУЩАЯ ИСТОРИЯ АНАЛИЗОВ ПАЦИЕНТА ---\n${historyContext}\n--------------------------------------------\n` : ''}
+
+Определи тип документа и извлеки структурированные данные. Поддерживай русский язык, иврит (עברית) и латынь/английский.
+При распознавании биомаркеров сопоставь названия с известными международными параметрами.
+
+Верни СТРОГИЙ JSON следующей структуры:
+{
+  "documentType": "doctor_summary" | "lab_test" | "prescription" | "imaging" | "other",
+  "documentTitle": "Понятный заголовок на русском языке (например: Заключение невролога: Д-р Даниэль Гирис или Биохимический анализ крови)",
+  "doctorName": "ФИО врача (если указано)",
+  "specialty": "Специализация (Невролог, Кардиолог, Ревматолог, Терапевт и т.д.)",
+  "clinic": "Клиника / Больничная касса / Лаборатория (Инвитро, Хеликс, Маккаби, Клалит, Ихилов и т.д.)",
+  "date": "YYYY-MM-DD",
+  "diagnosis": "Основной диагноз / заключение",
+  "diagnosisCode": "Код МКБ или классификатора (например: 7820, M54, E11)",
+  "symptoms": ["список зафиксированных симптомов"],
+  "complaints": "Текст жалоб пациента",
+  "medications": [
+    {
+      "name": "Название препарата",
+      "dosage": "Дозировка",
+      "frequency": "Кратность приема",
+      "duration": "Курс лечения",
+      "instructions": "Инструкция"
+    }
+  ],
+  "requiredTests": ["Список анализов и обследований, которые врач назначил сдать"],
+  "pastExaminations": [
+    {
+      "testName": "Название обследования (МРТ, ЭНМГ, УЗИ)",
+      "dateStr": "Дата/месяц",
+      "result": "Результат (в норме / обнаружены изменения)"
+    }
+  ],
+  "referrals": [
+    {
+      "title": "Название направления (например: Консультация ревматолога)",
+      "specialtyOrTest": "Специальность или тест",
+      "referralCode": "Код направления (70084, 70023, 50012)",
+      "notes": "Примечание"
+    }
+  ],
+  "nextVisit": "Дата или срок повторного приема (например: Повторный осмотр через 3 месяца)",
+  "followUpTimeframe": "Срок повторного визита",
+  "trendSummary": "Краткая клиническая динамика по сравнению с предыдущими анализами",
+  "biomarkers": [
+    {
+      "name": "Название показателя (на русском)",
+      "code": "СТАНДАРТНЫЙ_КОД (например: GLUCOSE_FASTING, FERRITIN, VIT_D3, TSH, CHOLESTEROL_LDL, CHOLESTEROL_HDL, CHOLESTEROL_TOTAL, TRIGLYCERIDES, ALT, AST, BILIRUBIN_TOTAL, CREATININE, UREA, URIC_ACID, HEMOGLOBIN, RBC, WBC, PLT, HBA1C, VIT_B12, CRP_HIGH_SENS)",
+      "value": 0.0,
+      "unit": "единицы измерения (ммоль/л, нг/мл, г/л, Ед/л и т.д.)",
+      "refMin": 0.0,
+      "refMax": 0.0,
+      "status": "normal" | "high" | "low",
+      "trendComparison": "Сравнение с прошлым значением (например: Выросло с 4.2 до 4.8, в пределах нормы)"
+    }
+  ]
+}
+
+Верни ИСКЛЮЧИТЕЛЬНО валидный JSON без лишнего сопроводительного текста.`;
+
+  // 1. Try Direct Google Gemini API (gemini-1.5-flash / gemini-2.0-flash)
+  const models = ['gemini-1.5-flash', 'gemini-2.0-flash'];
   let lastErr = '';
 
   for (const model of models) {
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${activeKey}`;
-      const prompt = `Ты — клинический ИИ-ассистент MedVault. Проанализируй медицинский документ и верни СТРОГИЙ JSON со схемой:
-{
-  "documentType": "doctor_summary" | "lab_test" | "prescription" | "imaging" | "other",
-  "documentTitle": "Заголовок на русском",
-  "doctorName": "ФИО врача",
-  "specialty": "Специальность",
-  "clinic": "Клиника или лаборатория",
-  "date": "YYYY-MM-DD",
-  "diagnosis": "Основной диагноз",
-  "diagnosisCode": "Код МКБ/классификатора",
-  "symptoms": ["симптом 1", "симптом 2"],
-  "complaints": "Жалобы пациента",
-  "medications": [{ "name": "Название", "dosage": "Дозировка", "frequency": "Кратность", "duration": "Курс" }],
-  "requiredTests": ["Список назначенных анализов и обследований"],
-  "pastExaminations": [{ "testName": "Название", "dateStr": "Дата", "result": "Результат" }],
-  "referrals": [{ "title": "Название", "specialtyOrTest": "Специальность", "referralCode": "Код", "notes": "Цель" }],
-  "nextVisit": "Срок или дата повторного приема",
-  "biomarkers": [{ "name": "Название", "code": "КОД", "value": 0, "unit": "ед", "refMin": 0, "refMax": 0, "status": "normal" | "high" | "low" }]
-}
-Верни ТОЛЬКО JSON.`;
-
-      const response = await fetch(url, {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -129,7 +196,7 @@ export async function analyzeDocumentWithAI(
               parts: [
                 {
                   inline_data: {
-                    mime_type: mimeType,
+                    mime_type: mimeType.startsWith('image/') ? mimeType : 'image/jpeg',
                     data: cleanBase64,
                   },
                 },
@@ -145,29 +212,51 @@ export async function analyzeDocumentWithAI(
       });
 
       if (response.ok) {
-        const data = await response.json();
-        const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        const json = await response.json();
+        const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
         if (text) {
           let cleanJson = text.trim();
           if (cleanJson.startsWith('```json')) cleanJson = cleanJson.replace(/^```json\s*/, '').replace(/\s*```$/, '');
           else if (cleanJson.startsWith('```')) cleanJson = cleanJson.replace(/^```\s*/, '').replace(/\s*```$/, '');
           const result = JSON.parse(cleanJson);
-          console.log('AI Extraction Result (direct client Gemini):', result);
+          console.log('AI Extraction Result (Direct Gemini API):', result);
           return result;
         }
       } else {
-        lastErr = await response.text();
+        const errText = await response.text();
+        lastErr = `${model} returned ${response.status}: ${errText}`;
+        console.warn(`Direct Gemini API ${model} notice:`, errText);
       }
     } catch (e: any) {
-      lastErr = e.message;
+      lastErr = e.message || String(e);
+      console.warn(`Direct Gemini API fetch error on ${model}:`, e);
     }
   }
 
-  throw new Error(`Ошибка обращения к Gemini API: ${lastErr}`);
+  // 2. Fallback via Next.js Server Route
+  try {
+    const serverRes = await fetch('/api/analyze-document', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ base64Data, mimeType, apiKey }),
+    });
+
+    if (serverRes.ok) {
+      const serverJson = await serverRes.json();
+      if (serverJson.success && serverJson.data) {
+        console.log('AI Extraction Result (via API Route):', serverJson.data);
+        return serverJson.data as GeminiAnalysisResponse;
+      }
+    }
+  } catch (err) {
+    console.warn('Server route fallback notice:', err);
+  }
+
+  throw new Error(`Не удалось выполнить прямой запрос к Gemini API: ${lastErr}`);
 }
 
 /**
- * Universal Intelligent Parser: Combines Real Gemini Multimodal LLM + Robust Local Heuristics
+ * Universal Intelligent Parser: Combines Real Gemini Multimodal LLM + Multilingual Dictionary Normalization
  */
 export async function parseMedicalDocument(
   file: File,
@@ -177,41 +266,26 @@ export async function parseMedicalDocument(
   const fileName = file.name || '';
   const mimeType = file.type || (fileName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
 
-  // Try to load API key from settings if not supplied
-  let apiKey = userApiKey;
-  if (!apiKey && typeof window !== 'undefined') {
-    try {
-      const settings = await db.securitySettings.get('default');
-      if (settings?.geminiApiKey) {
-        apiKey = settings.geminiApiKey;
-      } else {
-        apiKey = localStorage.getItem('medvault_gemini_api_key') || undefined;
-      }
-    } catch (e) {
-      // ignore
-    }
-  }
-
-  // 1. ATTEMPT REAL MULTIMODAL LLM EXTRACTION (GEMINI)
+  // 1. DIRECT MULTIMODAL LLM EXTRACTION WITH GEMINI
   if (base64DataUrl) {
     try {
-      const aiResult = await analyzeDocumentWithAI(base64DataUrl, mimeType, apiKey);
+      const aiResult = await analyzeDocumentWithAI(base64DataUrl, mimeType, userApiKey);
       console.log('AI Extraction Result:', aiResult);
 
       if (aiResult && (aiResult.documentType || aiResult.diagnosis || aiResult.biomarkers?.length)) {
         return formatAiResultToParsedDoc(aiResult, fileName);
       }
     } catch (err: any) {
-      console.warn('Real AI LLM call not completed, using intelligent heuristic fallback:', err?.message || err);
+      console.warn('Gemini direct call warning, using intelligent normalization fallback:', err?.message || err);
     }
   }
 
-  // 2. FALLBACK HEURISTIC PARSER (If no key or network offline)
+  // 2. FALLBACK PARSER
   return fallbackHeuristicParser(fileName);
 }
 
 /**
- * Converts structured Gemini LLM Response into MedVault Document Structure
+ * Converts structured Gemini LLM Response into MedVault Document Structure with Biomarker Normalization
  */
 function formatAiResultToParsedDoc(
   ai: GeminiAnalysisResponse,
@@ -259,27 +333,32 @@ function formatAiResultToParsedDoc(
   if (category === 'LAB_RESULT') tags.push('Анализы');
   else if (category === 'DOCTOR_SUMMARY') tags.push('Заключение');
 
-  // Tabular Biomarkers
+  // Tabular Biomarkers with Multilingual Normalization
   const biomarkers: ParsedBiomarkerRow[] = [];
   if (ai.biomarkers && ai.biomarkers.length > 0) {
     for (const b of ai.biomarkers) {
+      // Normalize raw name across Russian, Hebrew, and English
+      const norm = normalizeBiomarkerName(b.name || b.code || '');
+
       let status: BiomarkerStatus = 'NORMAL';
       if (b.status === 'high' || b.status === 'low' || b.status === 'OUT_OF_RANGE') {
         status = 'OUT_OF_RANGE';
       } else if (b.status === 'BORDERLINE') {
         status = 'BORDERLINE';
-      } else if (b.refMin !== undefined && b.refMax !== undefined) {
-        if (b.value < b.refMin || b.value > b.refMax) status = 'OUT_OF_RANGE';
-        else if (b.value <= b.refMin * 1.05 || b.value >= b.refMax * 0.95) status = 'BORDERLINE';
+      } else {
+        const refMin = b.refMin !== undefined ? b.refMin : norm.refMin;
+        const refMax = b.refMax !== undefined ? b.refMax : norm.refMax;
+        if (b.value < refMin || b.value > refMax) status = 'OUT_OF_RANGE';
+        else if (b.value <= refMin * 1.05 || b.value >= refMax * 0.95) status = 'BORDERLINE';
       }
 
       biomarkers.push({
-        name: b.name,
-        code: b.code || `BIO_${b.name.toUpperCase().replace(/\s+/g, '_')}`,
+        name: norm.name || b.name,
+        code: norm.code || b.code || `BIO_${b.name.toUpperCase().replace(/\s+/g, '_')}`,
         value: Number(b.value),
-        unit: b.unit || '',
-        refMin: b.refMin ?? 0,
-        refMax: b.refMax ?? 0,
+        unit: b.unit || norm.defaultUnit,
+        refMin: b.refMin !== undefined ? b.refMin : norm.refMin,
+        refMax: b.refMax !== undefined ? b.refMax : norm.refMax,
         status,
       });
     }
