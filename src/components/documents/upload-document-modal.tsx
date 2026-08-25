@@ -83,6 +83,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
 
   // Load API key from settings
   useEffect(() => {
@@ -236,6 +237,13 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
 
   // Safe file loader
   const processSelectedFile = (file: File) => {
+    setFileError(null);
+
+    if (file.size > 25 * 1024 * 1024) {
+      setFileError(`Файл слишком большой (${(file.size / 1024 / 1024).toFixed(1)} МБ). Максимум 25 МБ.`);
+      return;
+    }
+
     const isPdf = file.type.includes('pdf') || file.name.toLowerCase().endsWith('.pdf');
     const isPng = file.type.includes('png');
     const determinedType: FileType = isPdf ? 'PDF' : isPng ? 'PNG' : 'JPG';
@@ -247,8 +255,15 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
     const reader = new FileReader();
     reader.onload = (e) => {
       const dataUrl = e.target?.result as string;
+      if (!dataUrl) {
+        setFileError('Не удалось прочитать файл. Попробуйте выбрать другое фото.');
+        return;
+      }
       setFileDataUrl(dataUrl);
       runAiExtractionPipeline(file, dataUrl);
+    };
+    reader.onerror = () => {
+      setFileError('Не удалось прочитать файл. Возможно, формат не поддерживается (например HEIC на iPhone) — попробуйте JPG/PNG/PDF.');
     };
     reader.readAsDataURL(file);
   };
@@ -566,6 +581,12 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
 
         {/* Тело модального окна */}
         <div className="p-6 space-y-5 overflow-y-auto flex-1">
+          {fileError && (
+            <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+              <span>{fileError}</span>
+            </div>
+          )}
           {!fileDataUrl ? (
             activeMode === 'file' ? (
               /* РЕЖИМ 1: ЗАГРУЗКА ФАЙЛА / PDF (ГЛАВНЫЙ И НАДЁЖНЫЙ) */
