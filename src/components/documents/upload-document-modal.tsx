@@ -399,7 +399,13 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
               id: task.id,
               text: task.text,
               isCompleted: task.isCompleted,
-              category: task.category,
+              category: task.category === 'TEST_TO_TAKE'
+                ? 'FASTING_OR_TEST'
+                : task.category === 'CONSULTATION'
+                ? 'QUESTION_FOR_DOCTOR'
+                : task.category === 'DOCUMENT_TO_BRING'
+                ? 'DOCUMENT_TO_BRING'
+                : 'OTHER',
             })),
           });
         }
@@ -597,7 +603,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
             ) : (
               /* РЕЖИМ 2: КАМЕРА */
               <div className="space-y-3">
-                <div className="relative w-full aspect-[4/3] rounded-3xl bg-slate-950 overflow-hidden border border-slate-800 shadow-inner flex items-center justify-center">
+                <div className="relative w-full max-w-xs mx-auto aspect-[210/297] rounded-3xl bg-slate-950 overflow-hidden border border-slate-800 shadow-inner flex items-center justify-center">
                   <video
                     ref={videoRef}
                     autoPlay
@@ -607,12 +613,18 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                   />
 
                   {isCameraActive && (
-                    <div className="absolute inset-4 border-2 border-dashed border-white/40 rounded-2xl pointer-events-none flex flex-col justify-between p-3">
-                      <span className="text-[10px] font-bold text-white/80 uppercase tracking-wider bg-slate-900/60 px-2 py-0.5 rounded-md self-start">
-                        Бланк / Заключение
+                    <div className="absolute inset-4 pointer-events-none flex flex-col justify-between p-1">
+                      {/* A4 corner markers */}
+                      <div className="absolute top-0 left-0 w-7 h-7 border-t-4 border-l-4 border-sky-400 rounded-tl-lg" />
+                      <div className="absolute top-0 right-0 w-7 h-7 border-t-4 border-r-4 border-sky-400 rounded-tr-lg" />
+                      <div className="absolute bottom-0 left-0 w-7 h-7 border-b-4 border-l-4 border-sky-400 rounded-bl-lg" />
+                      <div className="absolute bottom-0 right-0 w-7 h-7 border-b-4 border-r-4 border-sky-400 rounded-br-lg" />
+
+                      <span className="text-[10px] font-bold text-white/80 uppercase tracking-wider bg-slate-900/60 px-2 py-0.5 rounded-md self-center mt-2">
+                        Бланк A4 / Заключение
                       </span>
-                      <span className="text-[10px] text-white/80 text-center bg-slate-900/60 px-2 py-0.5 rounded-md self-center">
-                        Наведите камеру на документ
+                      <span className="text-[10px] text-white/80 text-center bg-slate-900/60 px-2 py-0.5 rounded-md self-center mb-2">
+                        Совместите лист с рамкой
                       </span>
                     </div>
                   )}

@@ -12,11 +12,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const apiKey =
-      clientApiKey ||
-      process.env.GEMINI_API_KEY ||
-      process.env.VITE_GEMINI_API_KEY ||
-      process.env.NEXT_PUBLIC_GEMINI_API_KEY;
+    // clientApiKey covers only a personal key the user typed in themselves;
+    // the shared default key lives solely in this server-only env var.
+    const apiKey = clientApiKey || process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
       return NextResponse.json(
@@ -121,8 +119,8 @@ export async function POST(req: NextRequest) {
 
 Верни ИСКЛЮЧИТЕЛЬНО валидный JSON без кавычек markdown и без лишнего текста.`;
 
-    // Try gemini-2.0-flash, then fallback to gemini-1.5-flash
-    const modelsToTry = ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro'];
+    // gemini-2.0-flash and the 1.5 family were shut down by Google in 2026; use the current stable Flash lineup
+    const modelsToTry = ['gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-3.5-flash'];
     let geminiResponse: Response | null = null;
     let geminiJson: any = null;
     let lastError: string = '';

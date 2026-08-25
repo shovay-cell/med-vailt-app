@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { EmergencyProfile, BloodType, EmergencyContact } from '@/types';
-import { saveEmergencyProfile } from '@/lib/db';
+import { db, saveEmergencyProfile, saveSecuritySettings } from '@/lib/db';
 import {
   X,
   User,
@@ -160,7 +160,7 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
           localStorage.removeItem('medvault_gemini_api_key');
         }
       }
-      await db.securitySettings.update('default', { geminiApiKey: geminiApiKey.trim() });
+      await saveSecuritySettings({ geminiApiKey: geminiApiKey.trim() });
     } catch (e) {
       // ignore
     }

@@ -8,7 +8,7 @@ import {
   VisitPrepTask,
   PrescribedTreatmentItem,
 } from '@/types';
-import { db } from '@/lib/db';
+import { db, addBiomarkerReadings } from '@/lib/db';
 import { normalizeBiomarkerName } from './biomarkerDictionary';
 
 export interface GeminiAnalysisResponse {
@@ -97,14 +97,15 @@ export async function analyzeDocumentWithAI(
   mimeType: string = 'image/jpeg',
   userKey?: string
 ): Promise<GeminiAnalysisResponse> {
+  // Never resolve the shared app-wide key here: this runs in the browser, and any
+  // NEXT_PUBLIC_* env var gets inlined into the public JS bundle served to every visitor.
+  // Only a key the user explicitly typed in (personal key) may be used client-side;
+  // the shared default key stays server-only, inside the /api/analyze-document route.
   const apiKey =
     userKey ||
     (typeof window !== 'undefined'
       ? localStorage.getItem('gemini_api_key') || localStorage.getItem('medvault_gemini_api_key')
       : null) ||
-    process.env.NEXT_PUBLIC_GEMINI_API_KEY ||
-    process.env.VITE_GEMINI_API_KEY ||
-    process.env.GEMINI_API_KEY ||
     '';
 
   const cleanBase64 = base64Data.includes('base64,') ? base64Data.split('base64,')[1] : base64Data;
@@ -209,7 +210,7 @@ ${historyContext ? `\n--- ПРЕДЫДУЩАЯ ИСТОРИЯ АНАЛИЗОВ �
 
   // 2. Direct Google Gemini API (gemini-2.0-flash / gemini-1.5-flash) if apiKey available
   if (apiKey) {
-    const models = ['gemini-2.0-flash', 'gemini-1.5-flash'];
+    const models = ['gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-3.5-flash'];
     for (const model of models) {
       try {
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
@@ -596,7 +597,7 @@ export async function reanalyzeDocumentWithDeepAI(
         notes: `Обновлено глубоким AI-анализом: ${updatedDoc.title}`,
       }));
 
-      await db.biomarkerReadings.bulkAdd(readingsToInsert);
+      await addBiomarkerReadings(readingsToInsert);
     } catch (e) {
       console.warn('Biomarker readings update notice:', e);
     }
