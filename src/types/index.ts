@@ -145,6 +145,8 @@ export interface EmergencyProfile {
 export interface SecuritySettings {
   id: string; // 'default'
   biometricsEnabled: boolean;
+  pinEnabled?: boolean;
+  pinCode?: string; // 4-digit PIN e.g. "1234"
   autoLockDelaySeconds: number; // 0 = Immediate, 60 = 1 min, 300 = 5 min
   isVaultEncrypted: boolean;
   cloudBackupProvider: 'NONE' | 'ICLOUD' | 'GOOGLE_DRIVE' | 'WEBDAV';

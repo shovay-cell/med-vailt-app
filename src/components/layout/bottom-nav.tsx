@@ -7,7 +7,7 @@ import {
   Calendar,
   UserCheck,
   Plus,
-  FileText,
+  Camera,
 } from 'lucide-react';
 
 export type ActiveTab = 'documents' | 'biomarkers' | 'care' | 'profile';
@@ -54,7 +54,7 @@ export function BottomNav({ activeTab, onTabChange, onOpenUpload }: BottomNavPro
     <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-slate-100 dark:border-slate-800 shadow-[0_-10px_30px_rgba(14,165,233,0.06)] pb-[env(safe-area-inset-bottom)]">
       <div className="max-w-lg mx-auto px-4 h-16 flex items-center justify-between relative">
         {/* First 2 tabs (Архив & Анализы) */}
-        <div className="flex items-center justify-around flex-1 pr-6">
+        <div className="flex items-center justify-around flex-1 pr-7">
           {tabs.slice(0, 2).map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -76,19 +76,22 @@ export function BottomNav({ activeTab, onTabChange, onOpenUpload }: BottomNavPro
         </div>
 
         {/* Center Floating Action Button (Add / Upload Document) */}
-        <div className="absolute left-1/2 -top-5 -translate-x-1/2 flex flex-col items-center">
+        <div className="absolute left-1/2 -top-6 -translate-x-1/2 flex flex-col items-center">
           <button
             type="button"
             onClick={onOpenUpload}
-            className="w-13 h-13 rounded-full bg-gradient-to-tr from-sky-500 via-cyan-500 to-teal-400 text-white flex items-center justify-center shadow-lg shadow-sky-500/35 hover:scale-110 active:scale-95 transition-all border-3 border-white dark:border-slate-900 group cursor-pointer"
+            className="w-14 h-14 rounded-full bg-gradient-to-tr from-sky-500 via-cyan-500 to-teal-400 text-white flex items-center justify-center shadow-xl shadow-sky-500/40 hover:scale-110 active:scale-95 transition-all border-4 border-white dark:border-slate-900 group cursor-pointer"
             title="Добавить документ (Камера или Загрузка)"
           >
-            <Plus className="w-6 h-6 group-hover:rotate-90 transition-transform stroke-[2.5]" />
+            <Plus className="w-7 h-7 group-hover:rotate-90 transition-transform stroke-[2.8]" />
           </button>
+          <span className="text-[9px] font-black uppercase tracking-wider text-sky-600 dark:text-sky-400 mt-0.5">
+            Добавить
+          </span>
         </div>
 
         {/* Last 2 tabs (Визиты & Профиль) */}
-        <div className="flex items-center justify-around flex-1 pl-6">
+        <div className="flex items-center justify-around flex-1 pl-7">
           {tabs.slice(2, 4).map((tab) => {
             const isActive = activeTab === tab.id;
             return (

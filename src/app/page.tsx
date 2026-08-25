@@ -11,6 +11,7 @@ import {
   Appointment,
   Medication,
   EmergencyProfile,
+  SecuritySettings,
 } from '@/types';
 import { Header } from '@/components/layout/header';
 import { BottomNav, ActiveTab } from '@/components/layout/bottom-nav';
@@ -29,6 +30,7 @@ import { OnboardingWizard } from '@/components/onboarding/onboarding-wizard';
 import { ConfirmModal } from '@/components/common/confirm-modal';
 import { CloudSyncCard } from '@/components/backup/cloud-sync-card';
 import { PinLockScreen } from '@/components/security/pin-lock-screen';
+import { ManagePinModal } from '@/components/security/manage-pin-modal';
 import { InfoTooltip, TOOLTIPS } from '@/components/common/info-tooltip';
 import {
   FolderArchive,
@@ -56,6 +58,9 @@ import {
   Camera,
   Upload,
   UserCheck,
+  User,
+  ShieldCheck,
+  HelpCircle,
 } from 'lucide-react';
 
 type SortOption = 'date_desc' | 'date_asc' | 'title_asc' | 'title_desc';
@@ -76,6 +81,7 @@ export default function MedVaultHomePage() {
   const [deletingDoc, setDeletingDoc] = useState<MedicalDocument | null>(null);
   const [isHardResetModalOpen, setIsHardResetModalOpen] = useState(false);
   const [isAddAppointmentModalOpen, setIsAddAppointmentModalOpen] = useState(false);
+  const [isManagePinModalOpen, setIsManagePinModalOpen] = useState(false);
 
   const [selectedBiomarker, setSelectedBiomarker] = useState<BiomarkerDefinition | null>(null);
   const [isEmergencyModalOpen, setIsEmergencyModalOpen] = useState(false);
@@ -89,6 +95,7 @@ export default function MedVaultHomePage() {
   const appointments = useLiveQuery(() => db.appointments.toArray(), []) || [];
   const medications = useLiveQuery(() => db.medications.toArray(), []) || [];
   const emergencyProfile = useLiveQuery(() => db.emergencyProfile.get('emergency-owner'), []) || null;
+  const securitySettings = useLiveQuery(() => db.securitySettings.get('default'), []) || null;
 
   useEffect(() => {
     initializeMedVaultDb().then(() => setMounted(true));
@@ -144,23 +151,23 @@ export default function MedVaultHomePage() {
     );
   }
 
-  // If user is not yet onboarded
-  if (emergencyProfile && emergencyProfile.isOnboarded === false) {
+  // 1. МАСТЕР ПЕРВОГО ЗАПУСКА: Если профиль еще не заполнен
+  if (!emergencyProfile || emergencyProfile.isOnboarded === false) {
     return (
       <OnboardingWizard
         onComplete={() => {
-          // Profile will update via Dexie liveQuery
+          // Profile updates reactively via Dexie liveQuery
         }}
       />
     );
   }
 
-  // If Vault is Locked
+  // 2. ЭКРАН БЛОКИРОВКИ PIN-КОДОМ
   if (isVaultLocked) {
     return (
       <PinLockScreen
         onUnlock={() => setIsVaultLocked(false)}
-        correctPin="1234"
+        correctPin={securitySettings?.pinCode || '1234'}
       />
     );
   }
@@ -174,7 +181,7 @@ export default function MedVaultHomePage() {
         onOpenEmergency={() => setIsEmergencyModalOpen(true)}
         isVaultLocked={isVaultLocked}
         onToggleLock={() => setIsVaultLocked(!isVaultLocked)}
-        ownerName={emergencyProfile?.fullName || 'Оксана Крупецкая'}
+        ownerName={emergencyProfile?.fullName || 'Владелец карты'}
       />
 
       {/* Основной контент */}
@@ -302,7 +309,7 @@ export default function MedVaultHomePage() {
         )}
 
         {/* ========================================================================= */}
-        {/* ВКЛАДКА 2: АНАЛИЗЫ & БИОМАРКЕРЫ                                          */}
+        {/* ВКЛАДКА 2: АНАЛИЗЫ & БИОМАРКЕРЫ (ДИНАМИЧЕСКИЕ ДАННЫЕ)                     */}
         {/* ========================================================================= */}
         {activeTab === 'biomarkers' && (
           <div className="space-y-6 animate-in fade-in duration-200">
@@ -327,20 +334,66 @@ export default function MedVaultHomePage() {
               </button>
             </div>
 
-            {/* Сетка биомаркеров */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {biomarkers.map((bio) => {
-                const bioReadings = readings.filter((r) => r.biomarkerCode === bio.code);
-                return (
-                  <BiomarkerCard
-                    key={bio.id}
-                    biomarker={bio}
-                    readings={bioReadings}
-                    onClick={() => setSelectedBiomarker(bio)}
-                  />
-                );
-              })}
-            </div>
+            {/* Проверка наличия сохраненных анализов */}
+            {readings.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {biomarkers.map((bio) => {
+                  const bioReadings = readings.filter((r) => r.biomarkerCode === bio.code);
+                  return (
+                    <BiomarkerCard
+                      key={bio.id}
+                      biomarker={bio}
+                      readings={bioReadings}
+                      onClick={() => setSelectedBiomarker(bio)}
+                    />
+                  );
+                })}
+              </div>
+            ) : (
+              /* Пустое состояние (Empty State) по ТЗ */
+              <div className="space-y-6">
+                <div className="p-10 rounded-[32px] bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 text-center space-y-4 shadow-[0_8px_30px_rgba(14,165,233,0.04)]">
+                  <div className="w-16 h-16 rounded-3xl bg-sky-50 dark:bg-sky-950 text-sky-500 mx-auto flex items-center justify-center">
+                    <Activity className="w-8 h-8" />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-lg font-black text-slate-900 dark:text-slate-100">
+                      Анализы пока не добавлены
+                    </h3>
+                    <p className="text-xs text-slate-400 max-w-md mx-auto">
+                      Загрузите первый бланк с результатами анализов (кровь, гормоны, витамины), чтобы автоматически отслеживать показатели и динамику здоровья.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsUploadModalOpen(true)}
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-xs shadow-md shadow-sky-500/25 active:scale-95 transition-all cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4 stroke-[2.5]" />
+                    <span>Загрузить первый анализ</span>
+                  </button>
+                </div>
+
+                {/* Справочный каталог отслеживаемых биомаркеров с пояснениями на русском */}
+                <div className="space-y-3">
+                  <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100 px-1 flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-sky-500" />
+                    <span>Каталог отслеживаемых показателей лаборатории</span>
+                  </h3>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {biomarkers.map((bio) => (
+                      <BiomarkerCard
+                        key={bio.id}
+                        biomarker={bio}
+                        readings={[]}
+                        onClick={() => setSelectedBiomarker(bio)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -356,7 +409,7 @@ export default function MedVaultHomePage() {
                   <span>Визиты к врачам & Препараты</span>
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Расписание консультаций, чек-листы подготовки и схема приёма витаминов
+                  Расписание консультаций, чек-листы подготовки и схема приёма препаратов
                 </p>
               </div>
 
@@ -370,25 +423,38 @@ export default function MedVaultHomePage() {
               </button>
             </div>
 
-            {/* Визиты */}
+            {/* Запланированные визиты */}
             <div className="space-y-3">
               <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100 flex items-center gap-2 px-1">
                 <Calendar className="w-4 h-4 text-sky-500" />
                 <span>Запланированные визиты и процедуры</span>
               </h3>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {appointments.map((apt) => (
-                  <AppointmentCard key={apt.id} appointment={apt} />
-                ))}
-              </div>
+              {appointments.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {appointments.map((apt) => (
+                    <AppointmentCard key={apt.id} appointment={apt} />
+                  ))}
+                </div>
+              ) : (
+                <div className="p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 text-center space-y-2">
+                  <p className="text-xs text-slate-400">Нет запланированных консультаций.</p>
+                  <button
+                    type="button"
+                    onClick={() => setIsAddAppointmentModalOpen(true)}
+                    className="text-xs font-extrabold text-sky-600 hover:text-sky-700"
+                  >
+                    + Запланировать первый визит
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Препараты */}
             <div className="space-y-3 pt-2">
               <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100 flex items-center gap-2 px-1">
                 <Pill className="w-4 h-4 text-sky-500" />
-                <span>Текущие препараты и витамины (3 активных)</span>
+                <span>Текущие препараты и витамины</span>
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -421,27 +487,31 @@ export default function MedVaultHomePage() {
         )}
 
         {/* ========================================================================= */}
-        {/* ВКЛАДКА 4: ПРОФИЛЬ & РЕЗЕРВНОЕ КОПИРОВАНИЕ                               */}
+        {/* ВКЛАДКА 4: ПРОФИЛЬ, БЕЗОПАСНОСТЬ & НАСТРОЙКИ                             */}
         {/* ========================================================================= */}
         {activeTab === 'profile' && (
           <div className="space-y-6 animate-in fade-in duration-200">
-            {/* Медицинская карта владельца */}
+            {/* 1. Карточка владельца карты */}
             <div className="bg-white dark:bg-slate-900 rounded-[28px] p-6 shadow-[0_8px_30px_rgba(14,165,233,0.05)] border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4">
               <div className="flex items-center gap-4">
                 <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-sky-400 to-teal-400 p-0.5 shadow-md flex-shrink-0">
                   <div className="w-full h-full rounded-2xl bg-white dark:bg-slate-900 flex items-center justify-center text-lg font-black text-sky-700 dark:text-sky-300">
-                    ОК
+                    {emergencyProfile?.fullName ? emergencyProfile.fullName.slice(0, 2).toUpperCase() : <User className="w-6 h-6" />}
                   </div>
                 </div>
 
                 <div>
                   <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100">
-                    {emergencyProfile?.fullName || 'Оксана Крупецкая'}
+                    {emergencyProfile?.fullName || 'Владелец карты'}
                   </h3>
-                  <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
-                    <span className="font-bold text-sky-600 dark:text-sky-400">Группа крови: A+</span>
+                  <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5 flex-wrap">
+                    <span className="font-bold text-sky-600 dark:text-sky-400">
+                      Группа крови: {emergencyProfile?.bloodType || 'Не указано'}
+                    </span>
                     <span>•</span>
-                    <span>Аллергия: Пенициллин</span>
+                    <span>
+                      Аллергии: {emergencyProfile?.allergies && emergencyProfile.allergies.length > 0 ? emergencyProfile.allergies.join(', ') : 'Не указаны'}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -449,16 +519,45 @@ export default function MedVaultHomePage() {
               <button
                 type="button"
                 onClick={() => setIsEditProfileModalOpen(true)}
-                className="px-4 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors cursor-pointer flex-shrink-0"
               >
-                Изменить
+                Редактировать
               </button>
             </div>
 
-            {/* Google Drive Бэкап */}
+            {/* 2. Блок управления PIN-кодом и безопасностью */}
+            <div className="bg-white dark:bg-slate-900 rounded-[28px] p-6 shadow-[0_8px_30px_rgba(14,165,233,0.05)] border border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400 flex items-center justify-center flex-shrink-0">
+                  <KeyRound className="w-6 h-6" />
+                </div>
+                <div>
+                  <h4 className="font-extrabold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                    <span>Защита доступа (PIN-код)</span>
+                    <InfoTooltip term={TOOLTIPS.AES_256.term} explanation={TOOLTIPS.AES_256.text} />
+                  </h4>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    {securitySettings?.pinEnabled && securitySettings.pinCode
+                      ? 'Вход по 4-значному PIN-коду включен'
+                      : 'Защита PIN-кодом отключена'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsManagePinModalOpen(true)}
+                className="px-4 py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-xs shadow-md shadow-sky-500/25 active:scale-95 transition-all flex items-center justify-center gap-1.5 cursor-pointer self-start sm:self-auto"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>{securitySettings?.pinEnabled ? 'Изменить PIN-код' : 'Установить PIN'}</span>
+              </button>
+            </div>
+
+            {/* 3. Google Drive Бэкап */}
             <CloudSyncCard />
 
-            {/* Опасная зона: Сброс базы данных */}
+            {/* 4. Опасная зона: Сброс базы данных */}
             <div className="p-6 rounded-[28px] bg-rose-50/60 dark:bg-rose-950/30 border border-rose-100 dark:border-rose-900/60 shadow-sm flex items-center justify-between gap-4">
               <div className="space-y-0.5">
                 <h4 className="font-extrabold text-sm text-rose-900 dark:text-rose-200 flex items-center gap-1.5">
@@ -466,7 +565,7 @@ export default function MedVaultHomePage() {
                   <span>Управление базой данных (Danger Zone)</span>
                 </h4>
                 <p className="text-xs text-rose-600/80 dark:text-rose-400">
-                  Стереть все документы и историю анализов из локальной IndexedDB
+                  Стереть все документы, профиль и историю анализов из локальной IndexedDB
                 </p>
               </div>
 
@@ -483,7 +582,7 @@ export default function MedVaultHomePage() {
         )}
       </main>
 
-      {/* Нижняя 4-вкладочная навигация */}
+      {/* Нижняя 4-вкладочная навигация с центральной кнопкой */}
       <BottomNav
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -561,6 +660,14 @@ export default function MedVaultHomePage() {
         <AddAppointmentModal
           onClose={() => setIsAddAppointmentModalOpen(false)}
           onAdded={() => {}}
+        />
+      )}
+
+      {/* Управление PIN-кодом */}
+      {isManagePinModalOpen && (
+        <ManagePinModal
+          securitySettings={securitySettings}
+          onClose={() => setIsManagePinModalOpen(false)}
         />
       )}
 

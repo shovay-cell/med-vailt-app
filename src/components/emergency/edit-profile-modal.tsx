@@ -24,21 +24,21 @@ interface EditProfileModalProps {
   onSaved?: () => void;
 }
 
-const BLOOD_TYPES: BloodType[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'UNKNOWN'];
+const BLOOD_TYPES: BloodType[] = ['UNKNOWN', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModalProps) {
-  const [fullName, setFullName] = useState(profile?.fullName || 'Оксана Крупецкая (Oxana Krupetsky)');
-  const [dateOfBirth, setDateOfBirth] = useState(profile?.dateOfBirth || '1994-08-12');
-  const [bloodType, setBloodType] = useState<BloodType>(profile?.bloodType || 'A+');
-  const [heightCm, setHeightCm] = useState(profile?.heightCm?.toString() || '168');
-  const [weightKg, setWeightKg] = useState(profile?.weightKg?.toString() || '58');
+  const [fullName, setFullName] = useState(profile?.fullName || '');
+  const [dateOfBirth, setDateOfBirth] = useState(profile?.dateOfBirth || '');
+  const [bloodType, setBloodType] = useState<BloodType>(profile?.bloodType || 'UNKNOWN');
+  const [heightCm, setHeightCm] = useState(profile?.heightCm?.toString() || '');
+  const [weightKg, setWeightKg] = useState(profile?.weightKg?.toString() || '');
 
-  const [allergiesInput, setAllergiesInput] = useState(profile?.allergies.join(', ') || 'Пенициллин (Penicillin)');
+  const [allergiesInput, setAllergiesInput] = useState(profile?.allergies?.join(', ') || '');
   const [chronicConditionsInput, setChronicConditionsInput] = useState(
-    profile?.chronicConditions.join(', ') || 'Не выявлены'
+    profile?.chronicConditions?.join(', ') || ''
   );
   const [medicationsInput, setMedicationsInput] = useState(
-    profile?.activeMedications.join(', ') || 'Витамин D3 (2000 МЕ), Омега-3 (1000 мг)'
+    profile?.activeMedications?.join(', ') || ''
   );
 
   const [contacts, setContacts] = useState<EmergencyContact[]>(
@@ -46,20 +46,20 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
       ? profile.emergencyContacts
       : [
           {
-            id: 'cnt-1',
-            name: 'Станислав Крупецкий',
-            relationship: 'Муж',
-            phoneNumber: '+7 (999) 765-43-21',
+            id: `cnt-${Date.now()}`,
+            name: '',
+            relationship: 'Экстренный контакт',
+            phoneNumber: '+7 ',
             isPrimary: true,
           },
         ]
   );
 
-  const [insuranceProvider, setInsuranceProvider] = useState(profile?.insuranceProvider || 'АльфаСтрахование ДМС');
+  const [insuranceProvider, setInsuranceProvider] = useState(profile?.insuranceProvider || '');
   const [insurancePolicyNumber, setInsurancePolicyNumber] = useState(
-    profile?.insurancePolicyNumber || 'DMS-9482-2026-OK'
+    profile?.insurancePolicyNumber || ''
   );
-  const [isOrganDonor, setIsOrganDonor] = useState(profile?.isOrganDonor ?? true);
+  const [isOrganDonor, setIsOrganDonor] = useState(profile?.isOrganDonor ?? false);
   const [notes, setNotes] = useState(profile?.additionalMedicalNotes || '');
 
   // Escape key handler
@@ -114,7 +114,7 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
 
     const updatedProfile: EmergencyProfile = {
       id: 'emergency-owner',
-      fullName: fullName.trim() || 'Оксана Крупецкая',
+      fullName: fullName.trim() || 'Владелец карты',
       dateOfBirth,
       bloodType,
       heightCm: heightCm ? parseFloat(heightCm) : undefined,
@@ -139,24 +139,24 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-150 cursor-pointer"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-150 cursor-pointer"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 cursor-default"
+        className="bg-white dark:bg-slate-900 rounded-[32px] border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 cursor-default"
       >
         {/* Header */}
-        <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-4 flex-shrink-0">
+        <div className="p-5 sm:p-6 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-4 flex-shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-teal-50 dark:bg-teal-950 text-teal-600 dark:text-teal-400 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400 flex items-center justify-center">
               <User className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[10px] font-black uppercase tracking-wider text-teal-600 dark:text-teal-400">
+              <span className="text-[10px] font-black uppercase tracking-wider text-sky-600 dark:text-sky-400">
                 Профиль владельца & Medical ID
               </span>
               <h2 className="text-xl font-black text-slate-900 dark:text-slate-50">
-                Редактирование медицинской карты
+                Редактирование личных данных
               </h2>
             </div>
           </div>
@@ -164,7 +164,7 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 transition-colors"
+            className="p-2 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -176,15 +176,15 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-black uppercase text-slate-400 mb-1.5">
-                Имя и Фамилия владельца
+                Имя и Фамилия
               </label>
               <input
                 type="text"
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="Оксана Крупецкая"
-                className="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                placeholder="Иван Иванов"
+                className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
               />
             </div>
 
@@ -194,10 +194,9 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
               </label>
               <input
                 type="date"
-                required
                 value={dateOfBirth}
                 onChange={(e) => setDateOfBirth(e.target.value)}
-                className="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
               />
             </div>
 
@@ -208,13 +207,17 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
               <select
                 value={bloodType}
                 onChange={(e) => setBloodType(e.target.value as BloodType)}
-                className="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
               >
-                {BLOOD_TYPES.map((bt) => (
-                  <option key={bt} value={bt}>
-                    {bt === 'UNKNOWN' ? 'Неизвестно' : `${bt} (${bt.startsWith('O') ? '1 группа' : bt.startsWith('A+') || bt.startsWith('A-') ? '2 группа' : bt.startsWith('B') ? '3 группа' : '4 группа'})`}
-                  </option>
-                ))}
+                <option value="UNKNOWN">Не указано / Не знаю</option>
+                <option value="O+">O(I) Rh+ (1 положительная)</option>
+                <option value="O-">O(I) Rh- (1 отрицательная)</option>
+                <option value="A+">A(II) Rh+ (2 положительная)</option>
+                <option value="A-">A(II) Rh- (2 отрицательная)</option>
+                <option value="B+">B(III) Rh+ (3 положительная)</option>
+                <option value="B-">B(III) Rh- (3 отрицательная)</option>
+                <option value="AB+">AB(IV) Rh+ (4 положительная)</option>
+                <option value="AB-">AB(IV) Rh- (4 отрицательная)</option>
               </select>
             </div>
 
@@ -227,8 +230,8 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
                   type="number"
                   value={heightCm}
                   onChange={(e) => setHeightCm(e.target.value)}
-                  placeholder="168"
-                  className="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none"
+                  placeholder="175"
+                  className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none"
                 />
               </div>
               <div>
@@ -239,8 +242,8 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
                   type="number"
                   value={weightKg}
                   onChange={(e) => setWeightKg(e.target.value)}
-                  placeholder="58"
-                  className="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none"
+                  placeholder="70"
+                  className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none"
                 />
               </div>
             </div>
@@ -256,21 +259,21 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
                 type="text"
                 value={allergiesInput}
                 onChange={(e) => setAllergiesInput(e.target.value)}
-                placeholder="Пенициллин, Амоксициллин, Орехи..."
-                className="w-full px-4 py-3 rounded-2xl bg-rose-50/50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                placeholder="Пенициллин, Аспирин, Орехи (или оставьте пустым)..."
+                className="w-full px-4 py-2.5 rounded-2xl bg-rose-50/50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-rose-500"
               />
             </div>
 
             <div>
               <label className="block text-xs font-black uppercase text-slate-400 mb-1.5">
-                Хронические диагнозы и состояния
+                Хронические диагнозы и особенности
               </label>
               <input
                 type="text"
                 value={chronicConditionsInput}
                 onChange={(e) => setChronicConditionsInput(e.target.value)}
-                placeholder="Не выявлены, Астма, Гипертония..."
-                className="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none"
+                placeholder="Гипертония, Астма (или оставьте пустым)..."
+                className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none"
               />
             </div>
 
@@ -282,8 +285,8 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
                 type="text"
                 value={medicationsInput}
                 onChange={(e) => setMedicationsInput(e.target.value)}
-                placeholder="Витамин D3 (2000 МЕ), Омега-3..."
-                className="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none"
+                placeholder="Витамин D3, Омега-3..."
+                className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none"
               />
             </div>
           </div>
@@ -298,8 +301,8 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
                 type="text"
                 value={insuranceProvider}
                 onChange={(e) => setInsuranceProvider(e.target.value)}
-                placeholder="АльфаСтрахование ДМС"
-                className="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none"
+                placeholder="Название страховой..."
+                className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none"
               />
             </div>
 
@@ -311,31 +314,10 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
                 type="text"
                 value={insurancePolicyNumber}
                 onChange={(e) => setInsurancePolicyNumber(e.target.value)}
-                placeholder="DMS-9482-2026-OK"
-                className="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none"
+                placeholder="Номер полиса..."
+                className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none"
               />
             </div>
-          </div>
-
-          {/* Organ Donor & Organ Consent */}
-          <div className="p-4 rounded-2xl bg-teal-50/60 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-900 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <HeartHandshake className="w-5 h-5 text-teal-600" />
-              <div>
-                <span className="text-xs font-black text-slate-900 dark:text-slate-100 block">
-                  Согласие на донорство органов
-                </span>
-                <span className="text-[11px] text-slate-500">
-                  Отображается в экстренной медицинской карте
-                </span>
-              </div>
-            </div>
-            <input
-              type="checkbox"
-              checked={isOrganDonor}
-              onChange={(e) => setIsOrganDonor(e.target.checked)}
-              className="w-5 h-5 rounded-lg text-teal-600 accent-teal-600 cursor-pointer"
-            />
           </div>
 
           {/* Emergency Contacts */}
@@ -347,7 +329,7 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
               <button
                 type="button"
                 onClick={handleAddContact}
-                className="inline-flex items-center gap-1 text-xs font-extrabold text-teal-600 hover:text-teal-700"
+                className="inline-flex items-center gap-1 text-xs font-extrabold text-sky-600 hover:text-sky-700 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Добавить контакт</span>
@@ -362,7 +344,6 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
                 >
                   <input
                     type="text"
-                    required
                     value={c.name}
                     onChange={(e) => handleUpdateContact(idx, 'name', e.target.value)}
                     placeholder="ФИО контакта"
@@ -378,7 +359,6 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
-                      required
                       value={c.phoneNumber}
                       onChange={(e) => handleUpdateContact(idx, 'phoneNumber', e.target.value)}
                       placeholder="+7 999 000-00-00"
@@ -404,16 +384,16 @@ export function EditProfileModal({ profile, onClose, onSaved }: EditProfileModal
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs transition-colors"
+              className="px-5 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs transition-colors cursor-pointer"
             >
               Отмена
             </button>
             <button
               type="submit"
-              className="px-6 py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-xs shadow-md shadow-teal-600/20 active:scale-95 transition-all flex items-center gap-2"
+              className="px-6 py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-600 active:scale-95 text-white font-extrabold text-xs shadow-md shadow-sky-500/25 transition-all flex items-center gap-2 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>Сохранить профиль</span>
+              <span>Сохранить данные</span>
             </button>
           </div>
         </form>

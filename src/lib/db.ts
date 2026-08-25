@@ -166,6 +166,27 @@ export async function saveEmergencyProfile(profile: EmergencyProfile): Promise<v
   });
 }
 
+// Security Settings & PIN Management
+export async function saveSecuritySettings(settings: Partial<SecuritySettings>): Promise<void> {
+  const current = await db.securitySettings.get('default');
+  await db.securitySettings.put({
+    id: 'default',
+    biometricsEnabled: true,
+    autoLockDelaySeconds: 300,
+    isVaultEncrypted: true,
+    cloudBackupProvider: 'GOOGLE_DRIVE',
+    ...current,
+    ...settings,
+  });
+}
+
+export async function updatePinCode(pinCode: string | null): Promise<void> {
+  await saveSecuritySettings({
+    pinEnabled: !!pinCode,
+    pinCode: pinCode || undefined,
+  });
+}
+
 /**
  * Export full IndexedDB database as a structured JSON backup
  */

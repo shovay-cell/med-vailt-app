@@ -2,48 +2,91 @@
 
 import React, { useState } from 'react';
 import { EmergencyProfile, BloodType, EmergencyContact } from '@/types';
-import { saveEmergencyProfile } from '@/lib/db';
+import { saveEmergencyProfile, updatePinCode } from '@/lib/db';
 import {
   Shield,
-  HeartPulse,
   User,
-  Droplet,
-  AlertOctagon,
-  Pill,
-  Phone,
+  Lock,
+  Cloud,
   CheckCircle2,
-  Sparkles,
-  HeartHandshake,
   ArrowRight,
+  ArrowLeft,
+  AlertOctagon,
+  Phone,
+  Droplet,
+  Sparkles,
+  KeyRound,
+  Check,
 } from 'lucide-react';
 
 interface OnboardingWizardProps {
   onComplete: () => void;
 }
 
-const BLOOD_TYPES: BloodType[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'UNKNOWN'];
+const BLOOD_TYPES: BloodType[] = ['UNKNOWN', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
-  const [fullName, setFullName] = useState('Оксана Крупецкая (Oxana Krupetsky)');
-  const [dateOfBirth, setDateOfBirth] = useState('1994-08-12');
-  const [bloodType, setBloodType] = useState<BloodType>('A+');
-  const [heightCm, setHeightCm] = useState('168');
-  const [weightKg, setWeightKg] = useState('58');
-  const [allergiesInput, setAllergiesInput] = useState('Пенициллин (Penicillin)');
-  const [chronicConditionsInput, setChronicConditionsInput] = useState('Не выявлены');
-  const [medicationsInput, setMedicationsInput] = useState('Витамин D3 (2000 МЕ), Омега-3 (1000 мг)');
+  const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
 
-  const [contactName, setContactName] = useState('Станислав Крупецкий');
-  const [contactRelation, setContactRelation] = useState('Муж');
-  const [contactPhone, setContactPhone] = useState('+7 (999) 765-43-21');
+  // Step 1: Personal Data (Clean empty defaults)
+  const [fullName, setFullName] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [bloodType, setBloodType] = useState<BloodType>('UNKNOWN');
+  const [heightCm, setHeightCm] = useState('');
+  const [weightKg, setWeightKg] = useState('');
+  const [allergiesInput, setAllergiesInput] = useState('');
+  const [chronicConditionsInput, setChronicConditionsInput] = useState('');
+  const [medicationsInput, setMedicationsInput] = useState('');
 
-  const [insuranceProvider, setInsuranceProvider] = useState('АльфаСтрахование ДМС');
-  const [insurancePolicyNumber, setInsurancePolicyNumber] = useState('DMS-9482-2026-OK');
-  const [isOrganDonor, setIsOrganDonor] = useState(true);
+  const [contactName, setContactName] = useState('');
+  const [contactRelation, setContactRelation] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
 
-  const handleSave = async (e: React.FormEvent) => {
+  // Step 2: PIN Security
+  const [pinCode, setPinCode] = useState('');
+  const [confirmPinCode, setConfirmPinCode] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [isPinSet, setIsPinSet] = useState(false);
+
+  // Handle Step 1 -> Step 2
+  const handleNextFromStep1 = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!fullName.trim()) {
+      alert('Пожалуйста, укажите ваше имя и фамилию');
+      return;
+    }
+    setCurrentStep(2);
+  };
 
+  // Handle Step 2 -> Step 3
+  const handleSavePinAndNext = () => {
+    if (pinCode.length > 0) {
+      if (pinCode.length !== 4 || !/^\d{4}$/.test(pinCode)) {
+        setPinError('PIN-код должен состоять ровно из 4 цифр');
+        return;
+      }
+      if (pinCode !== confirmPinCode) {
+        setPinError('Введенные PIN-коды не совпадают');
+        return;
+      }
+      setIsPinSet(true);
+      setPinError(null);
+    } else {
+      setIsPinSet(false);
+    }
+    setCurrentStep(3);
+  };
+
+  const handleSkipPin = () => {
+    setPinCode('');
+    setConfirmPinCode('');
+    setIsPinSet(false);
+    setPinError(null);
+    setCurrentStep(3);
+  };
+
+  // Final Complete
+  const handleFinishOnboarding = async () => {
     const parsedAllergies = allergiesInput
       .split(/[,;\n]+/)
       .map((s) => s.trim())
@@ -62,9 +105,9 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
     const contacts: EmergencyContact[] = contactName.trim()
       ? [
           {
-            id: 'cnt-1',
+            id: `cnt-${Date.now()}`,
             name: contactName.trim(),
-            relationship: contactRelation.trim() || 'Родственник',
+            relationship: contactRelation.trim() || 'Экстренный контакт',
             phoneNumber: contactPhone.trim(),
             isPrimary: true,
           },
@@ -73,7 +116,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
 
     const newProfile: EmergencyProfile = {
       id: 'emergency-owner',
-      fullName: fullName.trim() || 'Оксана Крупецкая',
+      fullName: fullName.trim() || 'Владелец карты',
       dateOfBirth,
       bloodType,
       heightCm: heightCm ? parseFloat(heightCm) : undefined,
@@ -82,236 +125,370 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
       chronicConditions: parsedConditions,
       activeMedications: parsedMeds,
       emergencyContacts: contacts,
-      insuranceProvider: insuranceProvider.trim() || undefined,
-      insurancePolicyNumber: insurancePolicyNumber.trim() || undefined,
-      isOrganDonor,
+      isOrganDonor: false,
       isOnboarded: true,
       updatedAt: new Date().toISOString(),
     };
 
     await saveEmergencyProfile(newProfile);
+
+    if (isPinSet && pinCode.length === 4) {
+      await updatePinCode(pinCode);
+    } else {
+      await updatePinCode(null);
+    }
+
     onComplete();
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-teal-950 to-slate-900 flex items-center justify-center p-4 sm:p-6 text-slate-100">
-      <div className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-        {/* Welcome Header */}
-        <div className="p-6 sm:p-8 bg-gradient-to-r from-cyan-700 via-teal-600 to-teal-700 text-white space-y-2">
-          <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center">
-              <Shield className="w-5 h-5 text-white" />
+    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-sky-950 flex items-center justify-center p-4 sm:p-6 text-slate-100">
+      <div className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-[32px] border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+        {/* Step Progress Header */}
+        <div className="p-6 sm:p-8 bg-gradient-to-r from-sky-600 via-cyan-600 to-teal-500 text-white space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-9 h-9 rounded-2xl bg-white/20 flex items-center justify-center">
+                <Shield className="w-5 h-5 text-white" />
+              </div>
+              <span className="text-xs font-black uppercase tracking-widest bg-white/20 px-2.5 py-0.5 rounded-full">
+                MedVault Setup
+              </span>
             </div>
-            <span className="text-xs font-black uppercase tracking-widest bg-white/20 px-2.5 py-0.5 rounded-full">
-              MedVault Initial Setup
+
+            <span className="text-xs font-bold text-sky-100">
+              Шаг {currentStep} из 3
             </span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
-            Добро пожаловать в MedVault
-          </h1>
-          <p className="text-xs sm:text-sm text-teal-100 font-medium">
-            Персональная медицинская карта и защищенный трекер анализов для{' '}
-            <strong className="underline underline-offset-2">Оксаны Крупецкой</strong>.
-          </p>
+
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
+              {currentStep === 1 && 'Личные медицинские данные'}
+              {currentStep === 2 && 'Безопасность и PIN-код'}
+              {currentStep === 3 && 'Резервное копирование'}
+            </h1>
+            <p className="text-xs sm:text-sm text-sky-100 font-medium mt-1">
+              {currentStep === 1 && 'Заполните начальные данные для формирования персональной карты'}
+              {currentStep === 2 && 'Установите 4-значный PIN-код для защиты доступа к вашим анализам'}
+              {currentStep === 3 && 'Автономное хранение и возможность облачной синхронизации'}
+            </p>
+          </div>
+
+          {/* Stepper Dots */}
+          <div className="flex items-center gap-2 pt-1">
+            {[1, 2, 3].map((step) => (
+              <div
+                key={step}
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  currentStep === step
+                    ? 'w-8 bg-white'
+                    : currentStep > step
+                    ? 'w-4 bg-sky-200/80'
+                    : 'w-4 bg-white/30'
+                }`}
+              />
+            ))}
+          </div>
         </div>
 
-        {/* Setup Form */}
-        <form onSubmit={handleSave} className="p-6 sm:p-8 space-y-6">
-          {/* Section 1: Basic Info */}
-          <div className="space-y-4">
-            <h3 className="text-xs font-black uppercase tracking-wider text-teal-600 dark:text-teal-400 flex items-center gap-1.5">
-              <User className="w-4 h-4" />
-              <span>1. Личные данные владельца карты</span>
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1">ФИО владельца</label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Оксана Крупецкая"
-                  className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1">Дата рождения</label>
-                <input
-                  type="date"
-                  required
-                  value={dateOfBirth}
-                  onChange={(e) => setDateOfBirth(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1">Группа крови</label>
-                <select
-                  value={bloodType}
-                  onChange={(e) => setBloodType(e.target.value as BloodType)}
-                  className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
-                >
-                  {BLOOD_TYPES.map((bt) => (
-                    <option key={bt} value={bt}>
-                      {bt === 'UNKNOWN' ? 'Неизвестно' : `${bt} (${bt.startsWith('A') ? '2 группа' : bt.startsWith('O') ? '1 группа' : bt.startsWith('B') ? '3 группа' : '4 группа'})`}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
+        {/* ========================================================================= */}
+        {/* ШАГ 1: ЛИЧНЫЕ ДАННЫЕ                                                     */}
+        {/* ========================================================================= */}
+        {currentStep === 1 && (
+          <form onSubmit={handleNextFromStep1} className="p-6 sm:p-8 space-y-6">
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 mb-1">Рост (см)</label>
+                  <label className="block text-xs font-bold text-slate-500 mb-1">
+                    Имя и Фамилия <span className="text-rose-500">*</span>
+                  </label>
                   <input
-                    type="number"
-                    value={heightCm}
-                    onChange={(e) => setHeightCm(e.target.value)}
-                    placeholder="168"
-                    className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none"
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Например: Иван Иванов"
+                    className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
                   />
                 </div>
+
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 mb-1">Вес (кг)</label>
+                  <label className="block text-xs font-bold text-slate-500 mb-1">
+                    Дата рождения
+                  </label>
                   <input
-                    type="number"
-                    value={weightKg}
-                    onChange={(e) => setWeightKg(e.target.value)}
-                    placeholder="58"
-                    className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none"
+                    type="date"
+                    value={dateOfBirth}
+                    onChange={(e) => setDateOfBirth(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
                   />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 mb-1">
+                    Группа крови и резус-фактор
+                  </label>
+                  <select
+                    value={bloodType}
+                    onChange={(e) => setBloodType(e.target.value as BloodType)}
+                    className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
+                  >
+                    <option value="UNKNOWN">Не указано / Не знаю</option>
+                    <option value="O+">O(I) Rh+ (1 положительная)</option>
+                    <option value="O-">O(I) Rh- (1 отрицательная)</option>
+                    <option value="A+">A(II) Rh+ (2 положительная)</option>
+                    <option value="A-">A(II) Rh- (2 отрицательная)</option>
+                    <option value="B+">B(III) Rh+ (3 положительная)</option>
+                    <option value="B-">B(III) Rh- (3 отрицательная)</option>
+                    <option value="AB+">AB(IV) Rh+ (4 положительная)</option>
+                    <option value="AB-">AB(IV) Rh- (4 отрицательная)</option>
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 mb-1">Рост (см)</label>
+                    <input
+                      type="number"
+                      value={heightCm}
+                      onChange={(e) => setHeightCm(e.target.value)}
+                      placeholder="175"
+                      className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 mb-1">Вес (кг)</label>
+                    <input
+                      type="number"
+                      value={weightKg}
+                      onChange={(e) => setWeightKg(e.target.value)}
+                      placeholder="70"
+                      className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          {/* Section 2: Allergies & Meds */}
-          <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800">
-            <h3 className="text-xs font-black uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1.5">
-              <AlertOctagon className="w-4 h-4" />
-              <span>2. Аллергии & Медицинские особенности</span>
-            </h3>
-
-            <div className="space-y-3">
+            {/* Аллергии и особенности */}
+            <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
               <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1">
-                  Известные аллергии на медикаменты или пищу (через запятую)
+                <label className="block text-xs font-bold text-slate-500 mb-1 flex items-center gap-1">
+                  <AlertOctagon className="w-3.5 h-3.5 text-rose-500" />
+                  <span>Аллергии на препараты или пищу (через запятую)</span>
                 </label>
                 <input
                   type="text"
                   value={allergiesInput}
                   onChange={(e) => setAllergiesInput(e.target.value)}
-                  placeholder="Пенициллин, Амоксициллин..."
-                  className="w-full px-4 py-2.5 rounded-2xl bg-rose-50/50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  placeholder="Пенициллин, Аспирин, Орехи (или оставьте пустым)..."
+                  className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-500 mb-1">
-                  Хронические диагнозы
+                  Хронические заболевания / Особенности
                 </label>
                 <input
                   type="text"
                   value={chronicConditionsInput}
                   onChange={(e) => setChronicConditionsInput(e.target.value)}
-                  placeholder="Не выявлены"
-                  className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1">
-                  Принимаемые витамины / препараты
-                </label>
-                <input
-                  type="text"
-                  value={medicationsInput}
-                  onChange={(e) => setMedicationsInput(e.target.value)}
-                  placeholder="Витамин D3 (2000 МЕ), Омега-3..."
+                  placeholder="Гипертония, Астма (или оставьте пустым)..."
                   className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-900 dark:text-slate-100 focus:outline-none"
                 />
               </div>
             </div>
-          </div>
 
-          {/* Section 3: Emergency Contact & Insurance */}
-          <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800">
-            <h3 className="text-xs font-black uppercase tracking-wider text-teal-600 dark:text-teal-400 flex items-center gap-1.5">
-              <Phone className="w-4 h-4" />
-              <span>3. Экстренный контакт и Страховка</span>
-            </h3>
+            {/* Экстренный контакт */}
+            <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <label className="block text-xs font-bold text-slate-500 flex items-center gap-1">
+                <Phone className="w-3.5 h-3.5 text-sky-500" />
+                <span>Экстренный контакт (для карточки Medical ID)</span>
+              </label>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1">ФИО контакта</label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <input
                   type="text"
                   value={contactName}
                   onChange={(e) => setContactName(e.target.value)}
-                  placeholder="Станислав Крупецкий"
+                  placeholder="Имя контакта"
                   className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1">Степень родства</label>
                 <input
                   type="text"
                   value={contactRelation}
                   onChange={(e) => setContactRelation(e.target.value)}
-                  placeholder="Муж"
+                  placeholder="Кем приходится (Муж, Мама...)"
                   className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium"
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1">Номер телефона</label>
                 <input
                   type="text"
                   value={contactPhone}
                   onChange={(e) => setContactPhone(e.target.value)}
-                  placeholder="+7 (999) 765-43-21"
+                  placeholder="+7 (999) 000-00-00"
                   className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono font-bold"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+            <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+              <button
+                type="submit"
+                className="px-8 py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-black text-sm shadow-xl shadow-sky-500/25 active:scale-95 transition-all flex items-center gap-2 cursor-pointer"
+              >
+                <span>Далее: Безопасность</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* ========================================================================= */}
+        {/* ШАГ 2: БЕЗОПАСНОСТЬ (PIN-КОД)                                            */}
+        {/* ========================================================================= */}
+        {currentStep === 2 && (
+          <div className="p-6 sm:p-8 space-y-6">
+            <div className="text-center space-y-2 max-w-md mx-auto">
+              <div className="w-14 h-14 rounded-3xl bg-sky-50 dark:bg-sky-950 text-sky-500 flex items-center justify-center mx-auto shadow-sm">
+                <Lock className="w-7 h-7" />
+              </div>
+              <h3 className="text-lg font-black text-slate-900 dark:text-slate-100">
+                Защитите вход 4-значным PIN-кодом
+              </h3>
+              <p className="text-xs text-slate-400">
+                PIN-код надежно заблокирует доступ к вашим анализам и документам от посторонних. Вы сможете изменить или отключить его в любой момент.
+              </p>
+            </div>
+
+            <div className="max-w-xs mx-auto space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1">Страховая компания</label>
+                <label className="block text-xs font-bold text-slate-500 mb-1 text-center">
+                  Введите 4 цифры PIN-кода
+                </label>
                 <input
-                  type="text"
-                  value={insuranceProvider}
-                  onChange={(e) => setInsuranceProvider(e.target.value)}
-                  placeholder="АльфаСтрахование ДМС"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                  type="password"
+                  maxLength={4}
+                  value={pinCode}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/\D/g, '');
+                    setPinCode(val);
+                    setPinError(null);
+                  }}
+                  placeholder="••••"
+                  className="w-full text-center text-3xl font-mono tracking-widest py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1">Номер полиса</label>
-                <input
-                  type="text"
-                  value={insurancePolicyNumber}
-                  onChange={(e) => setInsurancePolicyNumber(e.target.value)}
-                  placeholder="DMS-9482-2026-OK"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
-                />
+
+              {pinCode.length === 4 && (
+                <div className="animate-in fade-in duration-150">
+                  <label className="block text-xs font-bold text-slate-500 mb-1 text-center">
+                    Подтвердите ввод PIN-кода
+                  </label>
+                  <input
+                    type="password"
+                    maxLength={4}
+                    value={confirmPinCode}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\D/g, '');
+                      setConfirmPinCode(val);
+                      setPinError(null);
+                    }}
+                    placeholder="••••"
+                    className="w-full text-center text-3xl font-mono tracking-widest py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+              )}
+
+              {pinError && (
+                <p className="text-xs font-bold text-rose-500 text-center animate-pulse">
+                  {pinError}
+                </p>
+              )}
+            </div>
+
+            <div className="pt-6 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setCurrentStep(1)}
+                className="px-5 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs hover:bg-slate-200 transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Назад</span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSkipPin}
+                  className="px-4 py-3 rounded-2xl text-slate-400 hover:text-slate-600 font-bold text-xs transition-colors cursor-pointer"
+                >
+                  Пропустить
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSavePinAndNext}
+                  className="px-6 py-3 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-black text-xs shadow-md shadow-sky-500/25 active:scale-95 transition-all flex items-center gap-2 cursor-pointer"
+                >
+                  <span>{pinCode.length === 4 ? 'Установить PIN' : 'Далее'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
               </div>
             </div>
           </div>
+        )}
 
-          {/* Submit Button */}
-          <div className="pt-6 border-t border-slate-100 dark:border-slate-800">
-            <button
-              type="submit"
-              className="w-full py-4 rounded-2xl bg-gradient-to-r from-cyan-700 via-teal-600 to-teal-500 hover:from-cyan-800 hover:to-teal-600 text-white font-black text-sm shadow-xl shadow-teal-600/30 hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <span>Сохранить и начать использование</span>
-              <ArrowRight className="w-5 h-5" />
-            </button>
+        {/* ========================================================================= */}
+        {/* ШАГ 3: РЕЗЕРВНОЕ КОПИРОВАНИЕ                                              */}
+        {/* ========================================================================= */}
+        {currentStep === 3 && (
+          <div className="p-6 sm:p-8 space-y-6">
+            <div className="text-center space-y-3 max-w-md mx-auto">
+              <div className="w-16 h-16 rounded-3xl bg-teal-50 dark:bg-teal-950 text-teal-500 flex items-center justify-center mx-auto shadow-sm">
+                <Cloud className="w-8 h-8" />
+              </div>
+              <h3 className="text-xl font-black text-slate-900 dark:text-slate-100">
+                Ваши данные в полной безопасности
+              </h3>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                MedVault работает полностью автономно: все ваши анализы, сканы и медицинские записи сохраняются исключительно в локальной базе данных вашего устройства.
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-sky-50/70 dark:bg-sky-950/40 border border-sky-100 dark:border-sky-900/60 flex items-start gap-3">
+              <Sparkles className="w-5 h-5 text-sky-500 flex-shrink-0 mt-0.5" />
+              <div className="space-y-1 text-xs">
+                <span className="font-extrabold text-sky-900 dark:text-sky-200 block">
+                  Облачное резервное копирование Google Drive
+                </span>
+                <p className="text-sky-700/80 dark:text-sky-300 font-medium leading-relaxed">
+                  Для сохранности данных вы в любой момент можете подключить резервное копирование в Google Drive в разделе «Профиль & Настройки».
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-6 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setCurrentStep(2)}
+                className="px-5 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs hover:bg-slate-200 transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Назад</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleFinishOnboarding}
+                className="px-8 py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 via-cyan-500 to-teal-400 hover:opacity-95 text-white font-black text-sm shadow-xl shadow-sky-500/25 active:scale-95 transition-all flex items-center gap-2 cursor-pointer"
+              >
+                <CheckCircle2 className="w-5 h-5" />
+                <span>Начать использование MedVault</span>
+              </button>
+            </div>
           </div>
-        </form>
+        )}
       </div>
     </div>
   );
