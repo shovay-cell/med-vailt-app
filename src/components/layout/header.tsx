@@ -43,6 +43,11 @@ export function Header({
               <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 Защищенное хранилище медицинских документов
               </p>
+              {process.env.NEXT_PUBLIC_APP_VERSION && (
+                <p className="text-[9px] font-mono text-slate-400/70 dark:text-slate-600 mt-0.5">
+                  build {process.env.NEXT_PUBLIC_APP_VERSION}
+                </p>
+              )}
             </div>
           </div>
 
