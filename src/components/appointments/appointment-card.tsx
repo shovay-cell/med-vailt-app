@@ -3,6 +3,7 @@
 import React from 'react';
 import { Appointment } from '@/types';
 import { updateAppointmentChecklist } from '@/lib/db';
+import { buildGoogleCalendarUrl } from '@/lib/googleCalendarLink';
 import {
   Calendar,
   Clock,
@@ -14,6 +15,7 @@ import {
   AlertCircle,
   HelpCircle,
   Sparkles,
+  CalendarPlus,
 } from 'lucide-react';
 
 interface AppointmentCardProps {
@@ -127,6 +129,18 @@ export function AppointmentCard({ appointment, onUpdate }: AppointmentCardProps)
           <Clock className="w-3.5 h-3.5 text-teal-600" />
           <span>Интервал повторного визита: каждые {appointment.followUpIntervalMonths} мес.</span>
         </div>
+      )}
+
+      {!isPast && (
+        <a
+          href={buildGoogleCalendarUrl(appointment)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-teal-400 hover:text-teal-700 text-xs font-extrabold transition-all"
+        >
+          <CalendarPlus className="w-4 h-4" />
+          <span>Добавить в Google Calendar</span>
+        </a>
       )}
     </div>
   );

@@ -38,6 +38,8 @@ import {
   KeyRound,
   Bot,
   FolderArchive,
+  Flashlight,
+  FlashlightOff,
 } from 'lucide-react';
 
 interface UploadDocumentModalProps {
@@ -83,6 +85,8 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
 
   // Load API key from settings
@@ -122,6 +126,21 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
       videoRef.current.srcObject = null;
     }
     setIsCameraActive(false);
+    setTorchSupported(false);
+    setTorchOn(false);
+  };
+
+  // Toggle phone flashlight/torch on the active back camera, when supported
+  const toggleTorch = async () => {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track) return;
+    try {
+      const nextState = !torchOn;
+      await track.applyConstraints({ advanced: [{ torch: nextState } as any] });
+      setTorchOn(nextState);
+    } catch (err) {
+      console.warn('Torch toggle notice:', err);
+    }
   };
 
   // Start WebRTC stream
@@ -152,6 +171,10 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
         await videoRef.current.play();
       }
       setIsCameraActive(true);
+
+      const track = stream.getVideoTracks()[0];
+      const capabilities = track?.getCapabilities?.() as (MediaTrackCapabilities & { torch?: boolean }) | undefined;
+      setTorchSupported(!!capabilities?.torch && mode === 'environment');
     } catch (err: any) {
       console.warn('Camera WebRTC notice:', err);
       setCameraError('Браузер переключил захват на нативную камеру. Нажмите кнопку ниже для съемки.');
@@ -590,15 +613,20 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
           {!fileDataUrl ? (
             activeMode === 'file' ? (
               /* РЕЖИМ 1: ЗАГРУЗКА ФАЙЛА / PDF (ГЛАВНЫЙ И НАДЁЖНЫЙ) */
-              <label
-                htmlFor="medvault-file-upload-input"
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click();
+                }}
                 onDrop={handleDrop}
                 onDragOver={(e) => {
                   e.preventDefault();
                   setIsDragOver(true);
                 }}
                 onDragLeave={() => setIsDragOver(false)}
-                className={`p-8 rounded-3xl border-2 border-dashed transition-all flex flex-col items-center justify-center text-center space-y-3 min-h-[220px] cursor-pointer block select-none ${
+                className={`p-8 rounded-3xl border-2 border-dashed transition-all flex flex-col items-center justify-center text-center space-y-3 min-h-[220px] cursor-pointer select-none ${
                   isDragOver
                     ? 'border-sky-500 bg-sky-50/50 dark:bg-sky-950/30 scale-[1.01]'
                     : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-sky-400 hover:bg-slate-100/70'
@@ -620,7 +648,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                   <Upload className="w-4 h-4" />
                   <span>Выбрать на устройстве</span>
                 </div>
-              </label>
+              </div>
             ) : (
               /* РЕЖИМ 2: КАМЕРА */
               <div className="space-y-3">
@@ -658,26 +686,44 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                       <p className="text-xs text-slate-300 font-medium">
                         {cameraError}
                       </p>
-                      <label
-                        htmlFor="medvault-camera-native-input"
+                      <button
+                        type="button"
+                        onClick={() => nativeCameraInputRef.current?.click()}
                         className="inline-block px-4 py-2 rounded-xl bg-sky-500 text-white text-xs font-bold shadow active:scale-95 cursor-pointer"
                       >
                         Сделать фото телефоном
-                      </label>
+                      </button>
                     </div>
                   )}
                 </div>
 
                 <div className="flex items-center justify-between gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={handleToggleCamera}
-                    className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition-colors flex items-center gap-1.5 text-xs font-bold cursor-pointer"
-                    title="Переключить камеру"
-                  >
-                    <SwitchCamera className="w-4 h-4" />
-                    <span className="hidden sm:inline">Камера</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleToggleCamera}
+                      className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition-colors flex items-center gap-1.5 text-xs font-bold cursor-pointer"
+                      title="Переключить камеру"
+                    >
+                      <SwitchCamera className="w-4 h-4" />
+                      <span className="hidden sm:inline">Камера</span>
+                    </button>
+
+                    {torchSupported && (
+                      <button
+                        type="button"
+                        onClick={toggleTorch}
+                        className={`p-3 rounded-2xl transition-colors flex items-center justify-center cursor-pointer ${
+                          torchOn
+                            ? 'bg-amber-400 text-white hover:bg-amber-500'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
+                        }`}
+                        title="Вспышка"
+                      >
+                        {torchOn ? <Flashlight className="w-4 h-4" /> : <FlashlightOff className="w-4 h-4" />}
+                      </button>
+                    )}
+                  </div>
 
                   <button
                     type="button"
@@ -688,13 +734,14 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                     <span>Сделать снимок</span>
                   </button>
 
-                  <label
-                    htmlFor="medvault-camera-native-input"
+                  <button
+                    type="button"
+                    onClick={() => nativeCameraInputRef.current?.click()}
                     className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition-colors text-xs font-bold cursor-pointer inline-flex items-center justify-center"
                     title="Нативная камера"
                   >
                     <ImageIcon className="w-4 h-4" />
-                  </label>
+                  </button>
                 </div>
               </div>
             )

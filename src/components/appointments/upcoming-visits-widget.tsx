@@ -3,6 +3,7 @@
 import React from 'react';
 import { Appointment } from '@/types';
 import { updateAppointment, deleteAppointment } from '@/lib/db';
+import { buildGoogleCalendarUrl } from '@/lib/googleCalendarLink';
 import {
   Calendar,
   Clock,
@@ -14,6 +15,7 @@ import {
   ChevronRight,
   Stethoscope,
   Trash2,
+  CalendarPlus,
 } from 'lucide-react';
 
 interface UpcomingVisitsWidgetProps {
@@ -128,6 +130,16 @@ export function UpcomingVisitsWidget({ appointments, onOpenAddModal }: UpcomingV
 
               {/* Actions */}
               <div className="flex items-center gap-1 flex-shrink-0 pt-0.5">
+                <a
+                  href={buildGoogleCalendarUrl(apt)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="p-2 rounded-xl text-slate-400 hover:text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/60 transition-colors"
+                  title="Добавить в Google Calendar"
+                >
+                  <CalendarPlus className="w-4 h-4" />
+                </a>
                 <button
                   type="button"
                   onClick={(e) => handleToggleCompleted(apt, e)}

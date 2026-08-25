@@ -360,17 +360,17 @@ export default function MedVaultHomePage() {
                 />
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {biomarkers.map((bio) => {
-                    const bioReadings = readings.filter((r) => r.biomarkerCode === bio.code);
-                    return (
+                  {biomarkers
+                    .map((bio) => ({ bio, bioReadings: readings.filter((r) => r.biomarkerCode === bio.code) }))
+                    .filter(({ bioReadings }) => bioReadings.length > 0)
+                    .map(({ bio, bioReadings }) => (
                       <BiomarkerCard
                         key={bio.id}
                         biomarker={bio}
                         readings={bioReadings}
                         onClick={() => setSelectedBiomarker(bio)}
                       />
-                    );
-                  })}
+                    ))}
                 </div>
               </div>
             ) : (
