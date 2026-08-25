@@ -350,33 +350,28 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
         }
       }
 
-      // 2. Automatically create upcoming appointments from doctor's referrals!
-      if (consultationSummary?.referrals && consultationSummary.referrals.length > 0) {
-        for (const ref of consultationSummary.referrals) {
+      // 2. Automatically create upcoming appointments and follow-up visit with prep checklist!
+      if (consultationSummary) {
+        // Create follow-up appointment with full prep checklist
+        if (consultationSummary.prepChecklist && consultationSummary.prepChecklist.length > 0) {
           await addAppointment({
-            doctorName: ref.title,
-            specialty: ref.specialtyOrTest,
-            clinicName: consultationSummary.clinic || 'По направлению врача',
-            appointmentDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+            doctorName: `Повторный прием: ${consultationSummary.doctorName || 'Врач-специалист'}`,
+            specialty: consultationSummary.specialty || 'Консультация',
+            clinicName: consultationSummary.clinic || 'Медицинский центр',
+            appointmentDate: consultationSummary.followUpDate
+              ? new Date(consultationSummary.followUpDate).toISOString()
+              : new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
             status: 'SCHEDULED',
-            reasonForVisit: `Направление из заключения: ${ref.title} (Код: ${ref.referralCode || '—'})`,
-            followUpIntervalMonths: 6,
+            reasonForVisit: consultationSummary.followUpTimeframe || 'Повторный осмотр с результатами обследований',
+            followUpIntervalMonths: 3,
             reminderEnabled: true,
             linkedDocumentIds: [doc.id],
-            checklist: [
-              {
-                id: `chk-${Date.now()}-1`,
-                text: `Взять направление (Код: ${ref.referralCode || '—'}) и выписку`,
-                isCompleted: false,
-                category: 'DOCUMENT_TO_BRING',
-              },
-              {
-                id: `chk-${Date.now()}-2`,
-                text: ref.notes || 'Записаться на процедуру / консультацию',
-                isCompleted: false,
-                category: 'QUESTION_FOR_DOCTOR',
-              },
-            ],
+            checklist: consultationSummary.prepChecklist.map((task) => ({
+              id: task.id,
+              text: task.text,
+              isCompleted: task.isCompleted,
+              category: task.category,
+            })),
           });
         }
       }

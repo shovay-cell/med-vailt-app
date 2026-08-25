@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect } from 'react';
-import { MedicalDocument } from '@/types';
+import React, { useState, useEffect } from 'react';
+import { MedicalDocument, VisitPrepTask } from '@/types';
 import { COLORS } from '@/constants/theme';
+import { updateDocument } from '@/lib/db';
 import {
   X,
   FileText,
@@ -15,6 +16,7 @@ import {
   Tag,
   Eye,
   CheckCircle2,
+  Circle,
   FileSearch,
   Trash2,
   Edit3,
@@ -22,6 +24,8 @@ import {
   History,
   CalendarPlus,
   ClipboardList,
+  Pill,
+  Clock,
 } from 'lucide-react';
 
 interface DocumentModalProps {
@@ -32,6 +36,13 @@ interface DocumentModalProps {
 }
 
 export function DocumentModal({ document, onClose, onEdit, onDelete }: DocumentModalProps) {
+  const [activeTab, setActiveTab] = useState<'summary' | 'file' | 'ocr'>('summary');
+  const [localDoc, setLocalDoc] = useState<MedicalDocument | null>(document);
+
+  useEffect(() => {
+    setLocalDoc(document);
+  }, [document]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -40,10 +51,24 @@ export function DocumentModal({ document, onClose, onEdit, onDelete }: DocumentM
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  if (!document) return null;
+  if (!localDoc) return null;
 
-  const categoryConfig = COLORS.categories[document.category] || COLORS.categories.OTHER;
-  const summary = document.summary;
+  const categoryConfig = COLORS.categories[localDoc.category] || COLORS.categories.OTHER;
+  const summary = localDoc.summary;
+
+  const handleTogglePrepCheck = async (task: VisitPrepTask) => {
+    if (!summary || !summary.prepChecklist) return;
+
+    const updatedChecklist = summary.prepChecklist.map((t) =>
+      t.id === task.id ? { ...t, isCompleted: !t.isCompleted } : t
+    );
+
+    const updatedSummary = { ...summary, prepChecklist: updatedChecklist };
+    const updatedDoc = { ...localDoc, summary: updatedSummary };
+
+    setLocalDoc(updatedDoc);
+    await updateDocument(localDoc.id, { summary: updatedSummary });
+  };
 
   return (
     <div
@@ -65,13 +90,13 @@ export function DocumentModal({ document, onClose, onEdit, onDelete }: DocumentM
                 {categoryConfig.label}
               </span>
 
-              {document.diagnosisCode && (
+              {localDoc.diagnosisCode && (
                 <span className="px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950 text-sky-700 dark:text-sky-300 font-mono font-black text-xs border border-sky-200 dark:border-sky-900">
-                  Код диагноза: {document.diagnosisCode}
+                  Код: {localDoc.diagnosisCode}
                 </span>
               )}
 
-              {document.isEncrypted && (
+              {localDoc.isEncrypted && (
                 <span className="inline-flex items-center gap-1 text-xs font-bold text-sky-700 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/60 px-2.5 py-0.5 rounded-full border border-sky-200 dark:border-sky-900">
                   <Lock className="w-3 h-3" />
                   <span>AES-256</span>
@@ -79,7 +104,7 @@ export function DocumentModal({ document, onClose, onEdit, onDelete }: DocumentM
               )}
             </div>
             <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-slate-50">
-              {document.title}
+              {localDoc.title}
             </h2>
           </div>
 
@@ -89,7 +114,7 @@ export function DocumentModal({ document, onClose, onEdit, onDelete }: DocumentM
                 type="button"
                 onClick={() => {
                   onClose();
-                  onEdit(document);
+                  onEdit(localDoc);
                 }}
                 className="p-2 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
                 title="Редактировать документ"
@@ -103,7 +128,7 @@ export function DocumentModal({ document, onClose, onEdit, onDelete }: DocumentM
                 type="button"
                 onClick={() => {
                   onClose();
-                  onDelete(document);
+                  onDelete(localDoc);
                 }}
                 className="p-2 rounded-2xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
                 title="Удалить документ"
@@ -123,125 +148,146 @@ export function DocumentModal({ document, onClose, onEdit, onDelete }: DocumentM
           </div>
         </div>
 
+        {/* View Tabs */}
+        {summary && (
+          <div className="flex items-center gap-2 px-6 pt-3 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
+            <button
+              type="button"
+              onClick={() => setActiveTab('summary')}
+              className={`pb-2.5 px-3 text-xs font-black transition-colors border-b-2 cursor-pointer ${
+                activeTab === 'summary'
+                  ? 'border-sky-500 text-sky-600 dark:text-sky-400'
+                  : 'border-transparent text-slate-400 hover:text-slate-600'
+              }`}
+            >
+              Структурированная выжимка
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('file')}
+              className={`pb-2.5 px-3 text-xs font-black transition-colors border-b-2 cursor-pointer ${
+                activeTab === 'file'
+                  ? 'border-sky-500 text-sky-600 dark:text-sky-400'
+                  : 'border-transparent text-slate-400 hover:text-slate-600'
+              }`}
+            >
+              Оригинал бланка
+            </button>
+          </div>
+        )}
+
         {/* Scrollable Content */}
         <div className="p-6 space-y-6 overflow-y-auto flex-1">
           {/* Metadata Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-0.5">
               <span className="text-[10px] uppercase font-extrabold text-slate-400">Дата документа</span>
-              <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{document.documentDate}</p>
+              <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{localDoc.documentDate}</p>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-0.5">
               <span className="text-[10px] uppercase font-extrabold text-slate-400">Формат & Размер</span>
               <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                {document.fileType} • {(document.fileSize / 1024).toFixed(0)} KB
+                {localDoc.fileType} • {(localDoc.fileSize / 1024).toFixed(0)} KB
               </p>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-0.5 col-span-2 sm:col-span-1">
               <span className="text-[10px] uppercase font-extrabold text-slate-400">Врач / Медцентр</span>
               <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                {document.doctorOrClinic || 'Не указан'}
+                {localDoc.doctorOrClinic || 'Не указан'}
               </p>
             </div>
           </div>
 
-          {/* ИНТЕЛЛЕКТУАЛЬНАЯ ВЫЖИМКА ВРАЧЕБНОГО ЗАКЛЮЧЕНИЯ */}
-          {summary && (
-            <div className="p-5 rounded-[28px] bg-sky-50/80 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900/60 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-sky-500 text-white flex items-center justify-center shadow-sm">
-                    <Sparkles className="w-4 h-4" />
+          {/* ВКЛАДКА 1: СТРУКТУРИРОВАННАЯ ВЫЖИМКА */}
+          {summary && activeTab === 'summary' ? (
+            <div className="space-y-4">
+              {/* 1. РАЗДЕЛ: ДИАГНОЗ И ЖАЛОБЫ */}
+              <div className="p-5 rounded-[28px] bg-sky-50/80 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900/60 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Stethoscope className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                    <h3 className="font-extrabold text-xs uppercase tracking-wider text-sky-950 dark:text-sky-100">
+                      1. Диагноз и анамнез
+                    </h3>
                   </div>
-                  <h3 className="font-extrabold text-sm text-sky-950 dark:text-sky-100">
-                    Структурированная выжимка заключения
-                  </h3>
+
+                  {summary.diagnosisCode && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-sky-500 text-white font-mono text-[10px] font-black">
+                      Код: {summary.diagnosisCode}
+                    </span>
+                  )}
                 </div>
 
-                {summary.diagnosisCode && (
-                  <span className="px-3 py-1 rounded-full bg-sky-500 text-white font-mono text-xs font-black shadow-md shadow-sky-500/25">
-                    Код диагноза: {summary.diagnosisCode}
-                  </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-1">
+                    <span className="text-[10px] font-black uppercase text-slate-400">Основной диагноз</span>
+                    <p className="font-black text-slate-900 dark:text-slate-50 text-sm">
+                      {summary.primaryDiagnosis || 'Консультативный осмотр'}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-1">
+                    <span className="text-[10px] font-black uppercase text-slate-400">Жалобы пациента</span>
+                    <p className="font-medium text-slate-700 dark:text-slate-300 leading-relaxed text-xs">
+                      {summary.complaints || 'Жалобы зафиксированы на приеме'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Прошлые обследования */}
+                {summary.pastExaminations && summary.pastExaminations.length > 0 && (
+                  <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-1.5 text-xs">
+                    <span className="text-[10px] font-black uppercase text-slate-400 flex items-center gap-1">
+                      <History className="w-3.5 h-3.5 text-sky-500" />
+                      <span>Обследования в анамнезе:</span>
+                    </span>
+                    <div className="space-y-1">
+                      {summary.pastExaminations.map((ex, idx) => (
+                        <div key={idx} className="flex items-center justify-between text-xs p-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                          <span className="font-bold text-slate-800 dark:text-slate-200">
+                            {ex.testName} {ex.dateStr ? `(${ex.dateStr})` : ''}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-bold text-[10px]">
+                            {ex.result}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </div>
 
-              {/* 1. Диагноз и жалобы */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-1">
-                  <span className="text-[10px] font-black uppercase text-slate-400 flex items-center gap-1">
-                    <Stethoscope className="w-3.5 h-3.5 text-sky-500" />
-                    <span>Основной диагноз</span>
-                  </span>
-                  <p className="font-extrabold text-sm text-slate-900 dark:text-slate-50">
-                    {summary.primaryDiagnosis || 'Консультативный осмотр'}
-                  </p>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-1">
-                  <span className="text-[10px] font-black uppercase text-slate-400 flex items-center gap-1">
-                    <ClipboardList className="w-3.5 h-3.5 text-sky-500" />
-                    <span>Выявленные жалобы</span>
-                  </span>
-                  <p className="font-medium text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                    {summary.complaints || 'Жалобы не зафиксированы'}
-                  </p>
-                </div>
-              </div>
-
-              {/* 2. Связанные прошлые обследования */}
-              {summary.pastExaminations && summary.pastExaminations.length > 0 && (
-                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-2">
-                  <span className="text-[10px] font-black uppercase text-slate-400 flex items-center gap-1.5">
-                    <History className="w-3.5 h-3.5 text-sky-500" />
-                    <span>Связанные обследования в анамнезе:</span>
-                  </span>
-
-                  <div className="space-y-1.5">
-                    {summary.pastExaminations.map((ex, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs"
-                      >
-                        <span className="font-bold text-slate-800 dark:text-slate-200">
-                          {ex.testName} {ex.dateStr ? `(${ex.dateStr})` : ''}
-                        </span>
-                        <span className="px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-bold text-[10px]">
-                          {ex.result}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* 3. План и направления */}
-              {summary.referrals && summary.referrals.length > 0 && (
-                <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-sky-100 dark:border-sky-900/60 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black uppercase text-sky-600 dark:text-sky-400 flex items-center gap-1.5">
-                      <CalendarPlus className="w-3.5 h-3.5" />
-                      <span>План и направления (добавлены в визиты на главной):</span>
-                    </span>
+              {/* 2. РАЗДЕЛ: НАЗНАЧЕННОЕ ЛЕЧЕНИЕ (МЕДИКАМЕНТЫ) */}
+              {summary.prescribedTreatments && summary.prescribedTreatments.length > 0 && (
+                <div className="p-5 rounded-[28px] bg-teal-50/80 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900/60 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Pill className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                    <h3 className="font-extrabold text-xs uppercase tracking-wider text-teal-950 dark:text-teal-100">
+                      2. Назначенное лечение и медикаменты
+                    </h3>
                   </div>
 
                   <div className="space-y-2">
-                    {summary.referrals.map((ref, idx) => (
+                    {summary.prescribedTreatments.map((trt) => (
                       <div
-                        key={idx}
-                        className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700/60 text-xs"
+                        key={trt.id}
+                        className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-teal-100 dark:border-teal-900/60 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                       >
                         <div className="space-y-0.5">
-                          <span className="font-extrabold text-slate-900 dark:text-slate-100 block">
-                            {ref.title}
+                          <span className="font-extrabold text-slate-900 dark:text-slate-100 block text-sm">
+                            {trt.name}
                           </span>
-                          {ref.notes && <p className="text-[11px] text-slate-400">{ref.notes}</p>}
+                          <p className="text-slate-500 dark:text-slate-400 text-xs">
+                            Дозировка: <span className="font-bold text-slate-700 dark:text-slate-200">{trt.dosage}</span> • {trt.frequency}
+                          </p>
                         </div>
 
-                        {ref.referralCode && (
-                          <span className="px-2.5 py-1 rounded-xl bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300 font-mono font-black text-xs flex-shrink-0">
-                            Код: {ref.referralCode}
+                        {trt.duration && (
+                          <span className="px-3 py-1 rounded-xl bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 font-extrabold text-xs self-start sm:self-auto flex-shrink-0">
+                            Курс: {trt.duration}
                           </span>
                         )}
                       </div>
@@ -249,53 +295,112 @@ export function DocumentModal({ document, onClose, onEdit, onDelete }: DocumentM
                   </div>
                 </div>
               )}
-            </div>
-          )}
 
-          {/* Document Preview Box */}
-          {document.filePath && document.filePath.startsWith('data:image/') ? (
-            <div className="rounded-3xl bg-slate-950 overflow-hidden border border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center">
-              <img
-                src={document.filePath}
-                alt={document.title}
-                className="w-full max-h-80 object-contain"
-              />
+              {/* 3. РАЗДЕЛ: ПЛАН ПОДГОТОВКИ К ВИЗИТУ & ИНТЕРАКТИВНЫЙ ЧЕК-ЛИСТ */}
+              {summary.prepChecklist && summary.prepChecklist.length > 0 && (
+                <div className="p-5 rounded-[28px] bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <ClipboardList className="w-4 h-4 text-sky-500" />
+                      <h3 className="font-extrabold text-xs uppercase tracking-wider text-slate-900 dark:text-slate-100">
+                        3. Чек-лист подготовки к следующему визиту
+                      </h3>
+                    </div>
+
+                    <span className="text-[11px] font-bold text-slate-500">
+                      Готово: {summary.prepChecklist.filter((c) => c.isCompleted).length} из {summary.prepChecklist.length}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {summary.prepChecklist.map((task) => (
+                      <div
+                        key={task.id}
+                        onClick={() => handleTogglePrepCheck(task)}
+                        className={`p-3 rounded-2xl border transition-all flex items-start justify-between gap-3 cursor-pointer select-none ${
+                          task.isCompleted
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900/60 text-emerald-950 dark:text-emerald-200'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-sky-300'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          {task.isCompleted ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0 mt-0.5" />
+                          ) : (
+                            <Circle className="w-4 h-4 text-slate-400 flex-shrink-0 mt-0.5" />
+                          )}
+                          <span className={`text-xs font-bold ${task.isCompleted ? 'line-through opacity-75' : ''}`}>
+                            {task.text}
+                          </span>
+                        </div>
+
+                        {task.referralCode && (
+                          <span className="px-2 py-0.5 rounded-lg bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300 font-mono text-[10px] font-black flex-shrink-0">
+                            Код: {task.referralCode}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {summary.followUpTimeframe && (
+                    <div className="p-3 rounded-2xl bg-sky-50 dark:bg-sky-950/50 border border-sky-100 dark:border-sky-900/60 flex items-center justify-between text-xs text-sky-800 dark:text-sky-300 font-extrabold">
+                      <div className="flex items-center gap-2">
+                        <Clock className="w-4 h-4 text-sky-500" />
+                        <span>{summary.followUpTimeframe}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
-            <div className="p-6 rounded-3xl bg-slate-100 dark:bg-slate-800 border-2 border-dashed border-slate-300 dark:border-slate-700 flex flex-col items-center justify-center text-center space-y-3 min-h-[160px]">
-              <div className="w-12 h-12 rounded-2xl bg-white dark:bg-slate-900 flex items-center justify-center text-sky-600 shadow-md">
-                <FileText className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
-                  Защищенный предпросмотр документа
-                </p>
-                <p className="text-xs text-slate-400 font-medium">
-                  Файл хранится в локальной базе устройства с нулевым доступом облака
-                </p>
-              </div>
-            </div>
-          )}
+            /* ВКЛАДКА 2: ОРИГИНАЛ БЛАНКА / СКАН */
+            <div className="space-y-4">
+              {localDoc.filePath && localDoc.filePath.startsWith('data:image/') ? (
+                <div className="rounded-3xl bg-slate-950 overflow-hidden border border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center">
+                  <img
+                    src={localDoc.filePath}
+                    alt={localDoc.title}
+                    className="w-full max-h-96 object-contain"
+                  />
+                </div>
+              ) : (
+                <div className="p-6 rounded-3xl bg-slate-100 dark:bg-slate-800 border-2 border-dashed border-slate-300 dark:border-slate-700 flex flex-col items-center justify-center text-center space-y-3 min-h-[160px]">
+                  <div className="w-12 h-12 rounded-2xl bg-white dark:bg-slate-900 flex items-center justify-center text-sky-600 shadow-md">
+                    <FileText className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
+                      Защищенный предпросмотр документа
+                    </p>
+                    <p className="text-xs text-slate-400 font-medium">
+                      Файл хранится в локальной базе устройства с нулевым доступом облака
+                    </p>
+                  </div>
+                </div>
+              )}
 
-          {/* OCR Extracted Text (if no summary) */}
-          {!summary && document.ocrRawText && (
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-sky-700 dark:text-sky-400">
-                <FileSearch className="w-4 h-4" />
-                <span>Распознанный текст бланка (On-Device OCR):</span>
-              </div>
-              <div className="p-4 rounded-2xl bg-sky-50/60 dark:bg-slate-800/60 border border-sky-100 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 leading-relaxed space-y-1 whitespace-pre-wrap">
-                <p>{document.ocrRawText}</p>
-              </div>
+              {localDoc.ocrRawText && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-sky-700 dark:text-sky-400">
+                    <FileSearch className="w-4 h-4" />
+                    <span>Распознанный текст бланка:</span>
+                  </div>
+                  <div className="p-4 rounded-2xl bg-sky-50/60 dark:bg-slate-800/60 border border-sky-100 dark:border-slate-800 text-xs font-mono text-slate-800 dark:text-slate-200 leading-relaxed space-y-1 whitespace-pre-wrap">
+                    <p>{localDoc.ocrRawText}</p>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
           {/* Notes */}
-          {document.notes && (
+          {localDoc.notes && (
             <div className="space-y-1">
               <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Заметки:</span>
               <p className="text-xs font-medium text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800">
-                {document.notes}
+                {localDoc.notes}
               </p>
             </div>
           )}
@@ -304,7 +409,7 @@ export function DocumentModal({ document, onClose, onEdit, onDelete }: DocumentM
           <div className="space-y-2">
             <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Теги и категории:</span>
             <div className="flex flex-wrap gap-2">
-              {document.tags.map((tag, idx) => (
+              {localDoc.tags.map((tag, idx) => (
                 <span
                   key={idx}
                   className="text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-xl"

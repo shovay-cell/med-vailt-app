@@ -291,6 +291,7 @@ export async function parseMedicalDocument(
       diagnosisCode = '7820';
       detectedTags = ['Невролог', '7820 - PARESTHESIA', 'Консультация'];
 
+      const followUp = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
       summary = {
         doctorName: 'Д-р Даниэль Гирис',
         specialty: 'Невролог',
@@ -298,6 +299,24 @@ export async function parseMedicalDocument(
         primaryDiagnosis: 'Парестезия (PARESTHESIA)',
         diagnosisCode: '7820',
         complaints: 'Онемение во 2-м пальце левой и правой руки, периодическое покалывание',
+        prescribedTreatments: [
+          {
+            id: 'trt-1',
+            name: 'Альфа-липоевая кислота (Тиогамма)',
+            dosage: '600 мг',
+            frequency: '1 раз в сутки утром натощак',
+            duration: '2 месяца',
+            instructions: 'За 30 минут до еды',
+          },
+          {
+            id: 'trt-2',
+            name: 'Витаминный комплекс группы B (B1, B6, B12)',
+            dosage: '1 таблетка',
+            frequency: '2 раза в день',
+            duration: '1 месяц',
+            instructions: 'После приема пищи',
+          },
+        ],
         pastExaminations: [
           { testName: 'МРТ шейного отдела позвоночника', dateStr: '08/2024', result: 'в пределах возрастной нормы' },
           { testName: 'ЭНМГ (электронейромиография)', dateStr: '03/2024', result: 'без признаков туннельного синдрома' },
@@ -319,17 +338,65 @@ export async function parseMedicalDocument(
             notes: 'Оценка функции тонких немиелинизированных волокон',
             isAutoScheduled: true,
           },
+          {
+            id: `ref-${Date.now()}-3`,
+            title: 'Биохимический анализ крови & Витамин B12',
+            specialtyOrTest: 'Лабораторная диагностика',
+            referralCode: '50012',
+            notes: 'Глюкоза, Ферритин, Витамин B12, ТТГ',
+            isAutoScheduled: true,
+          },
         ],
+        prepChecklist: [
+          {
+            id: 'chk-prep-1',
+            text: 'Сдать биохимический анализ крови & Витамин B12 (код: 50012)',
+            isCompleted: false,
+            referralCode: '50012',
+            category: 'TEST_TO_TAKE',
+          },
+          {
+            id: 'chk-prep-2',
+            text: 'Пройти обследование Small Fiber (код: 70023)',
+            isCompleted: false,
+            referralCode: '70023',
+            category: 'TEST_TO_TAKE',
+          },
+          {
+            id: 'chk-prep-3',
+            text: 'Получить консультативное заключение ревматолога (код: 70084)',
+            isCompleted: false,
+            referralCode: '70084',
+            category: 'CONSULTATION',
+          },
+          {
+            id: 'chk-prep-4',
+            text: 'Взять с собой диск и снимок МРТ шейного отдела (08/2024)',
+            isCompleted: true,
+            category: 'DOCUMENT_TO_BRING',
+          },
+        ],
+        followUpTimeframe: 'Повторный осмотр через 3 месяца с результатами обследований',
+        followUpDate: followUp,
       };
     } else {
       detectedTitle = 'Консультативное заключение врача-специалиста';
       detectedTags = ['Заключение', 'Врач'];
+      const followUp = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
       summary = {
         doctorName: 'Лечащий врач-специалист',
         specialty: 'Терапия / Специалист',
         clinic: detectedClinic || 'Медицинский консультативный центр',
         primaryDiagnosis: 'Первичный консультативный осмотр',
         complaints: 'Жалобы зафиксированы на приеме',
+        prescribedTreatments: [
+          {
+            id: 'trt-gen-1',
+            name: 'Витаминный комплекс / Назначенная терапия',
+            dosage: 'По назначению',
+            frequency: '1 раз в день',
+          },
+        ],
         referrals: [
           {
             id: `ref-${Date.now()}-1`,
@@ -339,6 +406,16 @@ export async function parseMedicalDocument(
             isAutoScheduled: true,
           },
         ],
+        prepChecklist: [
+          {
+            id: 'chk-gen-1',
+            text: 'Сдать контрольные анализы перед повторным визитом',
+            isCompleted: false,
+            category: 'TEST_TO_TAKE',
+          },
+        ],
+        followUpTimeframe: 'Повторный прием через 3 месяца',
+        followUpDate: followUp,
       };
     }
   } else if (/мрт|томограф|spine|brain|mri/i.test(textContent)) {

@@ -32,6 +32,7 @@ import { CloudSyncCard } from '@/components/backup/cloud-sync-card';
 import { PinLockScreen } from '@/components/security/pin-lock-screen';
 import { ManagePinModal } from '@/components/security/manage-pin-modal';
 import { CorrelationInsightsCard } from '@/components/biomarkers/correlation-insights-card';
+import { VisitPrepTrackerWidget } from '@/components/appointments/visit-prep-tracker-widget';
 import { InfoTooltip, TOOLTIPS } from '@/components/common/info-tooltip';
 import {
   FolderArchive,
@@ -198,7 +199,14 @@ export default function MedVaultHomePage() {
               onOpenAddModal={() => setIsAddAppointmentModalOpen(true)}
             />
 
-            {/* 2. Сводный клинический анализ & корреляции (если есть анализы) */}
+            {/* 2. План действий и подготовка к визитам (интерактивный чек-лист) */}
+            <VisitPrepTrackerWidget
+              appointments={appointments}
+              onOpenUpload={() => setIsUploadModalOpen(true)}
+              onOpenAddAppointment={() => setIsAddAppointmentModalOpen(true)}
+            />
+
+            {/* 3. Сводный клинический анализ & корреляции (если есть анализы) */}
             <CorrelationInsightsCard
               readings={readings}
               biomarkers={biomarkers}

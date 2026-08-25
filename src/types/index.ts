@@ -193,6 +193,23 @@ export interface PastExaminationMention {
   result: string; // e.g. "в норме"
 }
 
+export interface PrescribedTreatmentItem {
+  id: string;
+  name: string;
+  dosage: string; // e.g. "600 мг"
+  frequency: string; // e.g. "1 раз в сутки утром"
+  duration?: string; // e.g. "2 месяца"
+  instructions?: string; // e.g. "во время еды"
+}
+
+export interface VisitPrepTask {
+  id: string;
+  text: string;
+  isCompleted: boolean;
+  referralCode?: string; // e.g. "70084", "70023", "50012"
+  category: 'TEST_TO_TAKE' | 'DOCUMENT_TO_BRING' | 'CONSULTATION' | 'OTHER';
+}
+
 export interface ClinicalReferral {
   id: string;
   title: string;
@@ -209,8 +226,12 @@ export interface ConsultationSummary {
   primaryDiagnosis?: string;
   diagnosisCode?: string; // e.g. "7820"
   complaints?: string; // e.g. "Онемение во 2-м пальце левой и правой руки"
+  prescribedTreatments?: PrescribedTreatmentItem[];
   pastExaminations?: PastExaminationMention[];
   referrals?: ClinicalReferral[];
+  prepChecklist?: VisitPrepTask[];
+  followUpTimeframe?: string; // e.g. "Повторный осмотр через 3 месяца"
+  followUpDate?: string; // ISO string YYYY-MM-DD
 }
 
 export interface ParsedDocumentResult {
