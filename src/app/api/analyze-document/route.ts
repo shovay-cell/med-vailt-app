@@ -14,7 +14,9 @@ export async function POST(req: NextRequest) {
 
     // clientApiKey covers only a personal key the user typed in themselves;
     // the shared default key lives solely in this server-only env var.
-    const apiKey = clientApiKey || process.env.GEMINI_API_KEY;
+    // .trim() guards against a stray trailing newline/space from pasting the
+    // value into the Vercel dashboard, which Google's API rejects outright.
+    const apiKey = (clientApiKey || process.env.GEMINI_API_KEY || '').trim();
 
     if (!apiKey) {
       return NextResponse.json(

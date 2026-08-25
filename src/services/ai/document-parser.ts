@@ -142,12 +142,13 @@ export async function analyzeDocumentWithAI(
   // NEXT_PUBLIC_* env var gets inlined into the public JS bundle served to every visitor.
   // Only a key the user explicitly typed in (personal key) may be used client-side;
   // the shared default key stays server-only, inside the /api/analyze-document route.
-  const apiKey =
+  const apiKey = (
     userKey ||
     (typeof window !== 'undefined'
       ? localStorage.getItem('gemini_api_key') || localStorage.getItem('medvault_gemini_api_key')
       : null) ||
-    '';
+    ''
+  ).trim();
 
   if (mimeType.startsWith('image/')) {
     base64Data = await compressImageForApi(base64Data);
