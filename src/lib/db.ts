@@ -107,11 +107,26 @@ export async function addBiomarkerReading(
 ): Promise<BiomarkerReading> {
   const newReading: BiomarkerReading = {
     ...reading,
-    id: `read-${Date.now()}`,
+    id: `read-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
     createdAt: new Date().toISOString(),
   };
   await db.biomarkerReadings.put(newReading);
   return newReading;
+}
+
+export async function addBiomarkerReadings(
+  readings: Omit<BiomarkerReading, 'id' | 'createdAt'>[]
+): Promise<BiomarkerReading[]> {
+  const now = new Date().toISOString();
+  const newReadings: BiomarkerReading[] = readings.map((r, i) => ({
+    ...r,
+    id: `read-${Date.now()}-${i}-${Math.random().toString(36).substr(2, 4)}`,
+    createdAt: now,
+  }));
+  if (newReadings.length > 0) {
+    await db.biomarkerReadings.bulkPut(newReadings);
+  }
+  return newReadings;
 }
 
 export async function deleteBiomarkerReading(id: string): Promise<void> {

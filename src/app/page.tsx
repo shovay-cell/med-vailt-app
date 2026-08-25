@@ -31,6 +31,7 @@ import { ConfirmModal } from '@/components/common/confirm-modal';
 import { CloudSyncCard } from '@/components/backup/cloud-sync-card';
 import { PinLockScreen } from '@/components/security/pin-lock-screen';
 import { ManagePinModal } from '@/components/security/manage-pin-modal';
+import { CorrelationInsightsCard } from '@/components/biomarkers/correlation-insights-card';
 import { InfoTooltip, TOOLTIPS } from '@/components/common/info-tooltip';
 import {
   FolderArchive,
@@ -197,7 +198,14 @@ export default function MedVaultHomePage() {
               onOpenAddModal={() => setIsAddAppointmentModalOpen(true)}
             />
 
-            {/* 2. Центральная панель управления архивом */}
+            {/* 2. Сводный клинический анализ & корреляции (если есть анализы) */}
+            <CorrelationInsightsCard
+              readings={readings}
+              biomarkers={biomarkers}
+              onOpenUpload={() => setIsUploadModalOpen(true)}
+            />
+
+            {/* 3. Центральная панель управления архивом */}
             <div className="bg-white dark:bg-slate-900 rounded-[28px] p-5 shadow-[0_8px_30px_rgba(14,165,233,0.05)] border border-slate-100 dark:border-slate-800 space-y-4">
               {/* Верхняя строка: Заголовок и Главная кнопка Добавить */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -336,18 +344,26 @@ export default function MedVaultHomePage() {
 
             {/* Проверка наличия сохраненных анализов */}
             {readings.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {biomarkers.map((bio) => {
-                  const bioReadings = readings.filter((r) => r.biomarkerCode === bio.code);
-                  return (
-                    <BiomarkerCard
-                      key={bio.id}
-                      biomarker={bio}
-                      readings={bioReadings}
-                      onClick={() => setSelectedBiomarker(bio)}
-                    />
-                  );
-                })}
+              <div className="space-y-6">
+                <CorrelationInsightsCard
+                  readings={readings}
+                  biomarkers={biomarkers}
+                  onOpenUpload={() => setIsUploadModalOpen(true)}
+                />
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {biomarkers.map((bio) => {
+                    const bioReadings = readings.filter((r) => r.biomarkerCode === bio.code);
+                    return (
+                      <BiomarkerCard
+                        key={bio.id}
+                        biomarker={bio}
+                        readings={bioReadings}
+                        onClick={() => setSelectedBiomarker(bio)}
+                      />
+                    );
+                  })}
+                </div>
               </div>
             ) : (
               /* Пустое состояние (Empty State) по ТЗ */

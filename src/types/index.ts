@@ -174,3 +174,33 @@ export interface GoogleDriveBackupFile {
   createdTime: string;
   modifiedTime: string;
 }
+
+export interface ParsedBiomarkerRow {
+  name: string;
+  code: string;
+  value: number;
+  unit: string;
+  refMin: number;
+  refMax: number;
+  status: BiomarkerStatus;
+}
+
+export interface ParsedDocumentResult {
+  title: string;
+  category: DocumentCategory;
+  documentDate: string;
+  doctorOrClinic?: string;
+  tags: string[];
+  ocrRawText: string;
+  biomarkers: ParsedBiomarkerRow[];
+}
+
+export interface ClinicalCorrelationInsight {
+  id: string;
+  title: string;
+  category: 'LIPIDS' | 'ANEMIA' | 'THYROID' | 'GLUCOSE' | 'LIVER' | 'KIDNEY' | 'INFLAMMATION' | 'GENERAL';
+  severity: 'INFO' | 'WARNING' | 'ALERT';
+  summary: string;
+  recommendation: string;
+  linkedBiomarkerCodes: string[];
+}

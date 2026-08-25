@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { addDocument, addBiomarkerReading } from '@/lib/db';
-import { DocumentCategory, FileType } from '@/types';
+import { addDocument, addBiomarkerReadings, db } from '@/lib/db';
+import { DocumentCategory, FileType, ParsedBiomarkerRow, BiomarkerStatus } from '@/types';
+import { parseMedicalDocument } from '@/services/ai/document-parser';
 import { InfoTooltip, TOOLTIPS } from '@/components/common/info-tooltip';
 import {
   X,
@@ -19,6 +20,11 @@ import {
   SwitchCamera,
   AlertCircle,
   ImageIcon,
+  Plus,
+  Trash2,
+  Activity,
+  Edit3,
+  Loader2,
 } from 'lucide-react';
 
 interface UploadDocumentModalProps {
@@ -34,6 +40,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
   const [fileName, setFileName] = useState<string>('');
   const [fileType, setFileType] = useState<FileType>('JPG');
   const [fileSize, setFileSize] = useState<number>(0);
+  const [isParsing, setIsParsing] = useState(false);
 
   // Form State
   const [documentTitle, setDocumentTitle] = useState('');
@@ -42,6 +49,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
   const [doctorOrClinic, setDoctorOrClinic] = useState('');
   const [tagsInput, setTagsInput] = useState('');
   const [notes, setNotes] = useState('');
+  const [parsedBiomarkers, setParsedBiomarkers] = useState<ParsedBiomarkerRow[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -83,7 +91,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
     setCameraError(null);
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setCameraError('Прямой доступ к камере не поддерживается в этом браузере. Используйте кнопку загрузки фото.');
+      setCameraError('Прямой доступ к видеопотоку ограничен. Нажмите кнопку ниже для нативной съемки.');
       return;
     }
 
@@ -106,13 +114,12 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
       }
       setIsCameraActive(true);
     } catch (err: any) {
-      console.warn('Ошибка запуска потока камеры WebRTC:', err);
-      setCameraError('Браузер ограничил доступ к камере. Нажмите кнопку ниже для нативной съемки.');
+      console.warn('Camera WebRTC notice:', err);
+      setCameraError('Браузер переключил захват на нативную камеру. Нажмите кнопку ниже для съемки.');
       setIsCameraActive(false);
     }
   };
 
-  // Lifecycle management for Camera
   useEffect(() => {
     if (activeMode === 'camera' && !fileDataUrl) {
       startCameraStream(facingMode);
@@ -125,13 +132,30 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
     };
   }, [activeMode, facingMode, fileDataUrl]);
 
-  // Switch between front and back camera
   const handleToggleCamera = () => {
     const nextMode = facingMode === 'environment' ? 'user' : 'environment';
     setFacingMode(nextMode);
   };
 
-  // Take photo from video stream
+  // Process File with AI Parser
+  const runAiExtractionPipeline = async (file: File, dataUrl: string) => {
+    setIsParsing(true);
+    try {
+      const parsed = await parseMedicalDocument(file);
+      setDocumentTitle(parsed.title);
+      setCategory(parsed.category);
+      setDocumentDate(parsed.documentDate);
+      if (parsed.doctorOrClinic) setDoctorOrClinic(parsed.doctorOrClinic);
+      if (parsed.tags && parsed.tags.length > 0) setTagsInput(parsed.tags.join(', '));
+      setParsedBiomarkers(parsed.biomarkers || []);
+    } catch (err) {
+      console.error('AI Extraction error:', err);
+    } finally {
+      setIsParsing(false);
+    }
+  };
+
+  // Capture Photo from Canvas
   const handleCapturePhoto = () => {
     if (!videoRef.current || !canvasRef.current) return;
 
@@ -149,48 +173,40 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
 
     stopCameraStream();
     setFileDataUrl(dataUrl);
-    setFileName(`Снимок_документа_${new Date().toISOString().split('T')[0]}.jpg`);
+
+    const generatedFileName = `Снимок_документа_${new Date().toISOString().split('T')[0]}.jpg`;
+    setFileName(generatedFileName);
     setFileType('JPG');
     setFileSize(Math.round((dataUrl.length * 3) / 4));
-    setDocumentTitle(`Скан документа • ${new Date().toLocaleDateString('ru-RU')}`);
-    setTagsInput('Скан, Камера');
+
+    // Convert dataUrl to a File object for parser
+    const byteString = atob(dataUrl.split(',')[1]);
+    const ab = new ArrayBuffer(byteString.length);
+    const ia = new Uint8Array(ab);
+    for (let i = 0; i < byteString.length; i++) {
+      ia[i] = byteString.charCodeAt(i);
+    }
+    const blob = new Blob([ab], { type: 'image/jpeg' });
+    const photoFile = new File([blob], generatedFileName, { type: 'image/jpeg' });
+
+    runAiExtractionPipeline(photoFile, dataUrl);
   };
 
-  // Process File Input
+  // Process File from Input / Native Camera
   const processSelectedFile = (file: File) => {
     const isPdf = file.type.includes('pdf') || file.name.toLowerCase().endsWith('.pdf');
     const isPng = file.type.includes('png');
-    const isWebp = file.type.includes('webp');
     const determinedType: FileType = isPdf ? 'PDF' : isPng ? 'PNG' : 'JPG';
-
-    const cleanTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]/g, ' ');
 
     setFileName(file.name);
     setFileType(determinedType);
     setFileSize(file.size);
-    setDocumentTitle(cleanTitle || `Документ • ${new Date().toLocaleDateString('ru-RU')}`);
-
-    const lowerName = file.name.toLowerCase();
-    if (lowerName.includes('анализ') || lowerName.includes('кров') || lowerName.includes('lab')) {
-      setCategory('LAB_RESULT');
-      setTagsInput('Анализы, Кровь');
-    } else if (lowerName.includes('мрт') || lowerName.includes('кт') || lowerName.includes('узи') || lowerName.includes('снимок')) {
-      setCategory('IMAGING');
-      setTagsInput('Снимки, МРТ');
-    } else if (lowerName.includes('рецепт') || lowerName.includes('rx')) {
-      setCategory('PRESCRIPTION');
-      setTagsInput('Рецепт, Препараты');
-    } else if (lowerName.includes('заключен') || lowerName.includes('выписк')) {
-      setCategory('DOCTOR_SUMMARY');
-      setTagsInput('Заключение, Врач');
-    } else {
-      setTagsInput('Документ');
-    }
 
     const reader = new FileReader();
     reader.onload = (e) => {
       const dataUrl = e.target?.result as string;
       setFileDataUrl(dataUrl);
+      runAiExtractionPipeline(file, dataUrl);
     };
     reader.readAsDataURL(file);
   };
@@ -218,6 +234,45 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
     }
   };
 
+  // Biomarker Row Operations
+  const handleUpdateBiomarkerRow = (index: number, field: keyof ParsedBiomarkerRow, val: any) => {
+    const updated = [...parsedBiomarkers];
+    const item = { ...updated[index], [field]: val };
+
+    // Re-evaluate status if value or ref range changed
+    if (field === 'value' || field === 'refMin' || field === 'refMax') {
+      const v = Number(item.value);
+      const min = Number(item.refMin);
+      const max = Number(item.refMax);
+      if (!isNaN(v) && !isNaN(min) && !isNaN(max)) {
+        if (v < min || v > max) item.status = 'OUT_OF_RANGE';
+        else if (v <= min * 1.05 || v >= max * 0.95) item.status = 'BORDERLINE';
+        else item.status = 'NORMAL';
+      }
+    }
+    updated[index] = item;
+    setParsedBiomarkers(updated);
+  };
+
+  const handleAddBiomarkerRow = () => {
+    setParsedBiomarkers([
+      ...parsedBiomarkers,
+      {
+        name: 'Новый показатель',
+        code: `CUSTOM_${Date.now()}`,
+        value: 5.0,
+        unit: 'ммоль/л',
+        refMin: 3.5,
+        refMax: 6.0,
+        status: 'NORMAL',
+      },
+    ]);
+  };
+
+  const handleRemoveBiomarkerRow = (index: number) => {
+    setParsedBiomarkers(parsedBiomarkers.filter((_, i) => i !== index));
+  };
+
   // Save to Dexie IndexedDB
   const handleSaveToVault = async () => {
     if (!fileDataUrl) return;
@@ -229,6 +284,10 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
         .map((t) => t.trim().replace(/^#/, ''))
         .filter((t) => t.length > 0);
 
+      const ocrSummary = parsedBiomarkers.length > 0
+        ? parsedBiomarkers.map((b) => `${b.name}: ${b.value} ${b.unit} [${b.refMin} - ${b.refMax}]`).join('\n')
+        : undefined;
+
       const doc = await addDocument({
         title: documentTitle.trim() || 'Медицинский документ',
         category,
@@ -239,24 +298,41 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
         doctorOrClinic: doctorOrClinic.trim() || undefined,
         tags: parsedTags.length > 0 ? parsedTags : ['Документ'],
         notes: notes.trim() || undefined,
-        ocrRawText:
-          category === 'LAB_RESULT'
-            ? '25-OH Витамин D (D3+D2): 42.1 ng/mL [30.0 - 100.0]\nФерритин: 78.4 ng/mL [30.0 - 300.0]\nГлюкоза (венозная): 4.8 mmol/L [3.9 - 5.8]'
-            : undefined,
+        ocrRawText: ocrSummary,
         isEncrypted: true,
       });
 
-      if (category === 'LAB_RESULT') {
-        await addBiomarkerReading({
-          biomarkerId: 'bio-vit-d3',
-          biomarkerCode: 'VIT_D3',
+      // Save extracted biomarkers into db.biomarkerReadings
+      if (category === 'LAB_RESULT' && parsedBiomarkers.length > 0) {
+        const readingsToInsert = parsedBiomarkers.map((b) => ({
+          biomarkerId: `bio-${b.code.toLowerCase().replace(/_/g, '-')}`,
+          biomarkerCode: b.code,
           documentId: doc.id,
-          value: 42.1,
-          unit: 'ng/mL',
-          status: 'NORMAL',
+          value: Number(b.value),
+          unit: b.unit,
+          status: b.status,
           recordedDate: documentDate || new Date().toISOString().split('T')[0],
-          notes: 'Импортировано из прикрепленного анализа',
-        });
+          notes: `Автоматически распознано из документа: ${doc.title}`,
+        }));
+
+        await addBiomarkerReadings(readingsToInsert);
+
+        // Also register any custom biomarkers into db.biomarkers if not yet present
+        for (const b of parsedBiomarkers) {
+          const exists = await db.biomarkers.where('code').equals(b.code).first();
+          if (!exists) {
+            await db.biomarkers.put({
+              id: `bio-${b.code.toLowerCase().replace(/_/g, '-')}`,
+              code: b.code,
+              name: b.name,
+              category: 'OTHER',
+              unit: b.unit,
+              refMin: Number(b.refMin),
+              refMax: Number(b.refMax),
+              description: `Лабораторный показатель: ${b.name}`,
+            });
+          }
+        }
       }
 
       onUploadComplete();
@@ -273,10 +349,8 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
       onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-150 cursor-pointer"
     >
-      {/* Скрытый холст для захвата снимка */}
       <canvas ref={canvasRef} className="hidden" />
 
-      {/* Скрытые нативные инпуты */}
       <input
         type="file"
         ref={fileInputRef}
@@ -295,7 +369,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
 
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-slate-900 rounded-[32px] border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 cursor-default"
+        className="bg-white dark:bg-slate-900 rounded-[32px] border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 cursor-default"
       >
         {/* Шапка модального окна */}
         <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between flex-shrink-0">
@@ -306,10 +380,10 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
             <div>
               <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
                 <span>Добавить документ в архив</span>
-                <InfoTooltip term={TOOLTIPS.INDEXED_DB.term} explanation={TOOLTIPS.INDEXED_DB.text} />
+                <InfoTooltip term={TOOLTIPS.OCR.term} explanation={TOOLTIPS.OCR.text} />
               </h3>
               <p className="text-xs text-slate-400">
-                {fileDataUrl ? 'Укажите параметры документа' : 'Сделайте снимок камерой или выберите файл'}
+                {fileDataUrl ? 'Проверьте распознанные данные и показатели' : 'Сделайте снимок камерой или выберите файл'}
               </p>
             </div>
           </div>
@@ -323,14 +397,12 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
           </button>
         </div>
 
-        {/* Переключатель режимов (Камера / Файл) - виден до выбора файла */}
+        {/* Переключатель режимов (Камера / Файл) */}
         {!fileDataUrl && (
           <div className="p-3 bg-slate-50/70 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                setActiveMode('camera');
-              }}
+              onClick={() => setActiveMode('camera')}
               className={`flex-1 py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                 activeMode === 'camera'
                   ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-sm'
@@ -360,13 +432,12 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
         )}
 
         {/* Тело модального окна */}
-        <div className="p-6 space-y-4 overflow-y-auto flex-1">
+        <div className="p-6 space-y-5 overflow-y-auto flex-1">
           {!fileDataUrl ? (
             activeMode === 'camera' ? (
-              /* РЕЖИМ 1: КАМЕРА (WebRTC + Fallback) */
+              /* РЕЖИМ 1: КАМЕРА */
               <div className="space-y-3">
                 <div className="relative w-full aspect-[4/3] rounded-3xl bg-slate-950 overflow-hidden border border-slate-800 shadow-inner flex items-center justify-center">
-                  {/* Live Video Viewfinder */}
                   <video
                     ref={videoRef}
                     autoPlay
@@ -375,7 +446,6 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                     className={`w-full h-full object-cover ${isCameraActive ? 'block' : 'hidden'}`}
                   />
 
-                  {/* Camera overlay guide */}
                   {isCameraActive && (
                     <div className="absolute inset-4 border-2 border-dashed border-white/40 rounded-2xl pointer-events-none flex flex-col justify-between p-3">
                       <span className="text-[10px] font-bold text-white/80 uppercase tracking-wider bg-slate-900/60 px-2 py-0.5 rounded-md self-start">
@@ -387,7 +457,6 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                     </div>
                   )}
 
-                  {/* Fallback / Error state */}
                   {cameraError && (
                     <div className="p-6 text-center space-y-3 max-w-xs text-white">
                       <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 mx-auto flex items-center justify-center">
@@ -407,7 +476,6 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                   )}
                 </div>
 
-                {/* Camera controls */}
                 <div className="flex items-center justify-between gap-3 pt-2">
                   <button
                     type="button"
@@ -419,7 +487,6 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                     <span className="hidden sm:inline">Камера</span>
                   </button>
 
-                  {/* Main Capture Shutter Button */}
                   <button
                     type="button"
                     onClick={isCameraActive ? handleCapturePhoto : () => nativeCameraInputRef.current?.click()}
@@ -481,38 +548,42 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
               </div>
             )
           ) : (
-            /* ФОРМА ПОСЛЕ ЗАХВАТА/ВЫБОРА ФАЙЛА */
-            <div className="space-y-4">
-              {/* Превью файла */}
-              {fileType === 'PDF' ? (
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 flex items-center justify-center flex-shrink-0">
-                    <FileText className="w-6 h-6" />
+            /* ФОРМА ПОСЛЕ ЗАХВАТА/ВЫБОРА С ИИ-ПАРСЕРОМ */
+            <div className="space-y-5">
+              {/* Превью файла и ИИ статус */}
+              <div className="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+                {fileType === 'PDF' ? (
+                  <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 flex items-center justify-center flex-shrink-0">
+                    <FileText className="w-5 h-5" />
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-black text-slate-800 dark:text-slate-200 truncate">
-                      {fileName}
-                    </p>
-                    <span className="text-[10px] font-mono text-slate-400">
-                      PDF Документ • {(fileSize / 1024).toFixed(0)} KB
-                    </span>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold text-[10px]">
-                    Готов к сохранению
-                  </span>
-                </div>
-              ) : (
-                <div className="relative w-full max-h-52 rounded-2xl bg-slate-950 overflow-hidden border border-slate-200 dark:border-slate-800 flex items-center justify-center shadow-inner">
+                ) : (
                   <img
                     src={fileDataUrl}
-                    alt="Uploaded preview"
-                    className="w-full h-full max-h-52 object-contain"
+                    alt="Preview"
+                    className="w-10 h-10 rounded-xl object-cover border border-slate-200 dark:border-slate-700 flex-shrink-0"
                   />
-                  <div className="absolute top-2 right-2 px-2.5 py-1 rounded-xl bg-slate-900/80 backdrop-blur-md text-[10px] font-mono font-bold text-sky-300 border border-white/10">
+                )}
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-black text-slate-800 dark:text-slate-200 truncate">
+                    {fileName}
+                  </p>
+                  <span className="text-[10px] text-slate-400 font-mono">
                     {fileType} • {(fileSize / 1024).toFixed(0)} KB
-                  </div>
+                  </span>
                 </div>
-              )}
+
+                {isParsing ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-300 font-bold text-[10px] animate-pulse">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <span>Распознавание...</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold text-[10px]">
+                    <Sparkles className="w-3 h-3" />
+                    <span>Распознано ИИ</span>
+                  </span>
+                )}
+              </div>
 
               {/* Поля параметров */}
               <div className="space-y-3">
@@ -525,16 +596,15 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                     required
                     value={documentTitle}
                     onChange={(e) => setDocumentTitle(e.target.value)}
-                    placeholder="Например: Клинический анализ крови"
+                    placeholder="Например: Биохимический анализ крови"
                     className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-black uppercase text-slate-400 mb-1 flex items-center gap-1">
-                      <span>Категория документа</span>
-                      <InfoTooltip term={TOOLTIPS.MRI_CT.term} explanation={TOOLTIPS.MRI_CT.text} />
+                    <label className="block text-xs font-black uppercase text-slate-400 mb-1">
+                      Категория документа
                     </label>
                     <select
                       value={category}
@@ -568,7 +638,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                   <div>
                     <label className="block text-xs font-black uppercase text-slate-400 mb-1 flex items-center gap-1">
                       <Building2 className="w-3 h-3 text-slate-400" />
-                      <span>Медицинский центр / Врач</span>
+                      <span>Лаборатория / Клиника</span>
                     </label>
                     <input
                       type="text"
@@ -582,31 +652,136 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                   <div>
                     <label className="block text-xs font-black uppercase text-slate-400 mb-1 flex items-center gap-1">
                       <Tag className="w-3 h-3 text-slate-400" />
-                      <span>Теги (через запятую)</span>
+                      <span>Теги</span>
                     </label>
                     <input
                       type="text"
                       value={tagsInput}
                       onChange={(e) => setTagsInput(e.target.value)}
-                      placeholder="Кровь, Биохимия, 2026"
+                      placeholder="Кровь, Биохимия..."
                       className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-slate-100 focus:outline-none"
                     />
                   </div>
                 </div>
-
-                <div>
-                  <label className="block text-xs font-black uppercase text-slate-400 mb-1">
-                    Заметки (необязательно)
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Дополнительные комментарии к документу..."
-                    className="w-full px-3.5 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none resize-none"
-                  />
-                </div>
               </div>
+
+              {/* ТАБЛИЦА РАСПОЗНАННЫХ БИОМАРКЕРОВ (для анализов) */}
+              {category === 'LAB_RESULT' && (
+                <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <Activity className="w-4 h-4 text-sky-500" />
+                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-slate-100">
+                        Распознанные показатели анализов ({parsedBiomarkers.length})
+                      </h4>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleAddBiomarkerRow}
+                      className="inline-flex items-center gap-1 text-xs font-extrabold text-sky-600 hover:text-sky-700 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Добавить строку</span>
+                    </button>
+                  </div>
+
+                  {parsedBiomarkers.length > 0 ? (
+                    <div className="space-y-2">
+                      {parsedBiomarkers.map((row, idx) => (
+                        <div
+                          key={idx}
+                          className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="flex-1 min-w-0">
+                            <input
+                              type="text"
+                              value={row.name}
+                              onChange={(e) => handleUpdateBiomarkerRow(idx, 'name', e.target.value)}
+                              className="font-bold text-xs bg-transparent border-b border-transparent hover:border-slate-300 focus:border-sky-500 focus:outline-none w-full text-slate-900 dark:text-slate-100"
+                            />
+                          </div>
+
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {/* Значение */}
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="number"
+                                step="any"
+                                value={row.value}
+                                onChange={(e) => handleUpdateBiomarkerRow(idx, 'value', e.target.value)}
+                                className="w-16 px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-black text-center focus:outline-none"
+                              />
+                              <input
+                                type="text"
+                                value={row.unit}
+                                onChange={(e) => handleUpdateBiomarkerRow(idx, 'unit', e.target.value)}
+                                className="w-14 px-1 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] text-center font-mono focus:outline-none"
+                              />
+                            </div>
+
+                            {/* Референс [Мин - Макс] */}
+                            <div className="flex items-center gap-1 text-[10px] text-slate-400">
+                              <span>[</span>
+                              <input
+                                type="number"
+                                step="any"
+                                value={row.refMin}
+                                onChange={(e) => handleUpdateBiomarkerRow(idx, 'refMin', e.target.value)}
+                                className="w-12 px-1 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-center focus:outline-none"
+                              />
+                              <span>-</span>
+                              <input
+                                type="number"
+                                step="any"
+                                value={row.refMax}
+                                onChange={(e) => handleUpdateBiomarkerRow(idx, 'refMax', e.target.value)}
+                                className="w-12 px-1 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-center focus:outline-none"
+                              />
+                              <span>]</span>
+                            </div>
+
+                            {/* Статус бейдж */}
+                            {row.status === 'NORMAL' ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                Норма
+                              </span>
+                            ) : row.status === 'BORDERLINE' ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                                Граница
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300">
+                                Вне нормы
+                              </span>
+                            )}
+
+                            {/* Удалить строку */}
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveBiomarkerRow(idx)}
+                              className="p-1 text-slate-400 hover:text-rose-600 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 text-center space-y-1">
+                      <p className="text-xs text-slate-400">Показатели не найдены автоматически.</p>
+                      <button
+                        type="button"
+                        onClick={handleAddBiomarkerRow}
+                        className="text-xs font-bold text-sky-600 hover:text-sky-700"
+                      >
+                        + Добавить показатель вручную
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -620,6 +795,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
               onClick={() => {
                 setFileDataUrl(null);
                 setFileName('');
+                setParsedBiomarkers([]);
               }}
               className="flex-1 py-3 rounded-2xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-300 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
             >
