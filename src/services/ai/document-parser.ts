@@ -524,3 +524,83 @@ function fallbackHeuristicParser(fileName: string): ParsedDocumentResult & { isA
     isAiPowered: false,
   };
 }
+
+/**
+ * Deep On-Demand AI Re-Analysis for an existing saved document
+ */
+export async function reanalyzeDocumentWithDeepAI(
+  doc: {
+    id: string;
+    title: string;
+    category: DocumentCategory;
+    documentDate: string;
+    filePath: string;
+    doctorOrClinic?: string;
+    tags: string[];
+    diagnosisCode?: string;
+    summary?: ConsultationSummary;
+    ocrRawText?: string;
+  },
+  userApiKey?: string
+): Promise<{ updatedDoc: any; parsedResult: ParsedDocumentResult }> {
+  if (!doc.filePath || !doc.filePath.startsWith('data:')) {
+    throw new Error('Данные изображения бланка отсутствуют или недоступны для повторного анализа');
+  }
+
+  let mimeType = 'image/jpeg';
+  const match = doc.filePath.match(/data:([^;]+);/);
+  if (match) mimeType = match[1];
+
+  const aiResult = await analyzeDocumentWithAI(doc.filePath, mimeType, userApiKey);
+  console.log('Deep AI Re-analysis Result:', aiResult);
+
+  const formatted = formatAiResultToParsedDoc(aiResult, doc.title || 'Документ');
+
+  const updatedDoc = {
+    ...doc,
+    title: formatted.title || doc.title,
+    category: formatted.category || doc.category,
+    documentDate: formatted.documentDate || doc.documentDate,
+    doctorOrClinic: formatted.doctorOrClinic || doc.doctorOrClinic,
+    tags: formatted.tags && formatted.tags.length > 0 ? formatted.tags : doc.tags,
+    diagnosisCode: formatted.diagnosisCode || doc.diagnosisCode,
+    summary: formatted.summary || doc.summary,
+    ocrRawText: formatted.ocrRawText || doc.ocrRawText,
+  };
+
+  // Update in IndexedDB
+  await db.documents.update(doc.id, {
+    title: updatedDoc.title,
+    category: updatedDoc.category,
+    documentDate: updatedDoc.documentDate,
+    doctorOrClinic: updatedDoc.doctorOrClinic,
+    tags: updatedDoc.tags,
+    diagnosisCode: updatedDoc.diagnosisCode,
+    summary: updatedDoc.summary,
+    ocrRawText: updatedDoc.ocrRawText,
+  });
+
+  // If lab test with biomarkers, update biomarker readings in DB
+  if (formatted.category === 'LAB_RESULT' && formatted.biomarkers && formatted.biomarkers.length > 0) {
+    try {
+      await db.biomarkerReadings.where('documentId').equals(doc.id).delete();
+
+      const readingsToInsert = formatted.biomarkers.map((b) => ({
+        biomarkerId: `bio-${b.code.toLowerCase().replace(/_/g, '-')}`,
+        biomarkerCode: b.code,
+        documentId: doc.id,
+        value: Number(b.value),
+        unit: b.unit,
+        status: b.status,
+        recordedDate: updatedDoc.documentDate,
+        notes: `Обновлено глубоким AI-анализом: ${updatedDoc.title}`,
+      }));
+
+      await db.biomarkerReadings.bulkAdd(readingsToInsert);
+    } catch (e) {
+      console.warn('Biomarker readings update notice:', e);
+    }
+  }
+
+  return { updatedDoc, parsedResult: formatted };
+}
