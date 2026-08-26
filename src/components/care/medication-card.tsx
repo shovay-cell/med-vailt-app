@@ -2,15 +2,16 @@
 
 import React from 'react';
 import { Medication } from '@/types';
-import { Pill, Clock, Building2, CheckCircle2, RotateCcw, Trash2, Sparkles } from 'lucide-react';
+import { Pill, Clock, Building2, CheckCircle2, RotateCcw, Trash2, Sparkles, Bell, Edit3 } from 'lucide-react';
 
 interface MedicationCardProps {
   medication: Medication;
   onToggleActive: (medication: Medication) => void;
   onDelete: (medication: Medication) => void;
+  onEdit: (medication: Medication) => void;
 }
 
-export function MedicationCard({ medication, onToggleActive, onDelete }: MedicationCardProps) {
+export function MedicationCard({ medication, onToggleActive, onDelete, onEdit }: MedicationCardProps) {
   return (
     <div
       className={`p-4 rounded-3xl bg-white dark:bg-slate-900 border shadow-sm space-y-2 ${
@@ -47,6 +48,20 @@ export function MedicationCard({ medication, onToggleActive, onDelete }: Medicat
         </p>
       )}
 
+      {medication.reminderTimes && medication.reminderTimes.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Bell className="w-3 h-3 text-sky-500 flex-shrink-0" />
+          {medication.reminderTimes.map((time) => (
+            <span
+              key={time}
+              className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300"
+            >
+              {time}
+            </span>
+          ))}
+        </div>
+      )}
+
       {medication.linkedDocumentId && (
         <span className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-600 dark:text-sky-400">
           <Sparkles className="w-3 h-3" />
@@ -73,14 +88,24 @@ export function MedicationCard({ medication, onToggleActive, onDelete }: Medicat
           )}
         </button>
 
-        <button
-          type="button"
-          onClick={() => onDelete(medication)}
-          className="p-1 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
-          title="Удалить"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onEdit(medication)}
+            className="p-1 text-slate-400 hover:text-sky-600 transition-colors cursor-pointer"
+            title="Редактировать / Напоминания"
+          >
+            <Edit3 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onDelete(medication)}
+            className="p-1 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+            title="Удалить"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
     </div>
   );

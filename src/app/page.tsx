@@ -35,6 +35,7 @@ import { CorrelationInsightsCard } from '@/components/biomarkers/correlation-ins
 import { VisitPrepTrackerWidget } from '@/components/appointments/visit-prep-tracker-widget';
 import { MedicationCard } from '@/components/care/medication-card';
 import { AddMedicationModal } from '@/components/care/add-medication-modal';
+import { useMedicationReminders } from '@/hooks/useMedicationReminders';
 import { InfoTooltip, TOOLTIPS } from '@/components/common/info-tooltip';
 import {
   FolderArchive,
@@ -88,6 +89,7 @@ export default function MedVaultHomePage() {
   const [isAddAppointmentModalOpen, setIsAddAppointmentModalOpen] = useState(false);
   const [isManagePinModalOpen, setIsManagePinModalOpen] = useState(false);
   const [isAddMedicationModalOpen, setIsAddMedicationModalOpen] = useState(false);
+  const [editingMedication, setEditingMedication] = useState<Medication | null>(null);
   const [deletingMedication, setDeletingMedication] = useState<Medication | null>(null);
 
   const [selectedBiomarker, setSelectedBiomarker] = useState<BiomarkerDefinition | null>(null);
@@ -103,6 +105,8 @@ export default function MedVaultHomePage() {
   const medications = useLiveQuery(() => db.medications.toArray(), []) || [];
   const emergencyProfile = useLiveQuery(() => db.emergencyProfile.get('emergency-owner'), []) || null;
   const securitySettings = useLiveQuery(() => db.securitySettings.get('default'), []) || null;
+
+  useMedicationReminders(medications);
 
   useEffect(() => {
     initializeMedVaultDb().then(() => setMounted(true));
@@ -528,6 +532,7 @@ export default function MedVaultHomePage() {
                           })
                         }
                         onDelete={(m) => setDeletingMedication(m)}
+                        onEdit={(m) => setEditingMedication(m)}
                       />
                     ))}
                 </div>
@@ -756,10 +761,14 @@ export default function MedVaultHomePage() {
         />
       )}
 
-      {/* Добавление препарата вручную */}
-      {isAddMedicationModalOpen && (
+      {/* Добавление / редактирование препарата */}
+      {(isAddMedicationModalOpen || editingMedication) && (
         <AddMedicationModal
-          onClose={() => setIsAddMedicationModalOpen(false)}
+          medication={editingMedication}
+          onClose={() => {
+            setIsAddMedicationModalOpen(false);
+            setEditingMedication(null);
+          }}
           onAdded={() => {}}
         />
       )}
