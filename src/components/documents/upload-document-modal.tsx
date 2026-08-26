@@ -317,21 +317,61 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
   };
 
   useEffect(() => {
-    const handleWindowFocus = () => {
+    // Recover a picked file that the input's own `change` event failed to
+    // deliver. On installed Android PWAs especially, returning from the
+    // system file/photo chooser doesn't reliably fire a `focus` DOM event
+    // (that API is really for browser window focus, not app-resumed-from-
+    // background) — `visibilitychange` is the API mobile browsers actually
+    // fire when the app comes back from a backgrounding system Activity, so
+    // it's the primary signal here; focus/pageshow are kept as a safety net
+    // for browsers where visibilitychange behaves differently.
+    const recoverPendingSelection = () => {
       const input = pendingPickerRef.current;
-      pendingPickerRef.current = null;
       if (!input) return;
-      // Give the browser a moment to finish handing the file back to the DOM.
-      setTimeout(() => {
+
+      let attempts = 0;
+      const maxAttempts = 10;
+      const poll = () => {
+        attempts += 1;
         const file = input.files?.[0];
-        if (file && !fileDataUrl) {
-          processSelectedFile(file);
+        if (file) {
+          pendingPickerRef.current = null;
+          if (!fileDataUrl) {
+            processSelectedFile(file);
+          }
           input.value = '';
+          return;
         }
-      }, 300);
+        if (attempts < maxAttempts) {
+          setTimeout(poll, 250);
+        } else {
+          pendingPickerRef.current = null;
+          // The browser genuinely never attached a file to the input after
+          // the picker closed (not just a delay) — a known Chrome-on-Android
+          // issue in installed/standalone PWAs. Surface it instead of
+          // staying silent so the user has something actionable to retry.
+          if (!fileDataUrl) {
+            setFileError(
+              'Если вы выбирали файл и ничего не произошло — галерея, скорее всего, не передала его приложению (известная особенность установленных на Android PWA). Попробуйте: 1) открыть MedVault не с иконки, а прямо в Chrome по ссылке, 2) выбрать файл через «Файлы» вместо «Галереи», или 3) использовать «Снимок с камеры».'
+            );
+          }
+        }
+      };
+      setTimeout(poll, 200);
     };
-    window.addEventListener('focus', handleWindowFocus);
-    return () => window.removeEventListener('focus', handleWindowFocus);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') recoverPendingSelection();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', recoverPendingSelection);
+    window.addEventListener('pageshow', recoverPendingSelection);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', recoverPendingSelection);
+      window.removeEventListener('pageshow', recoverPendingSelection);
+    };
   }, [fileDataUrl]);
 
   const handleDrop = (e: React.DragEvent) => {
