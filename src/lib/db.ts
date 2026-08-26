@@ -172,6 +172,66 @@ export async function deleteAppointment(id: string): Promise<void> {
   await db.appointments.delete(id);
 }
 
+// Medication CRUD operations
+export async function addMedication(
+  med: Omit<Medication, 'id'>
+): Promise<Medication> {
+  const newMed: Medication = {
+    ...med,
+    id: `med-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+  };
+  await db.medications.put(newMed);
+  return newMed;
+}
+
+export async function updateMedication(
+  id: string,
+  updates: Partial<Medication>
+): Promise<void> {
+  await db.medications.update(id, updates);
+}
+
+export async function deleteMedication(id: string): Promise<void> {
+  await db.medications.delete(id);
+}
+
+/**
+ * Called when a prescription/consultation document is parsed: creates a new active
+ * medication entry, or refreshes dosage/frequency on an existing one (matched by
+ * case-insensitive name) so re-analyzing the same document doesn't create duplicates.
+ */
+export async function upsertMedicationFromTreatment(
+  treatment: { name: string; dosage: string; frequency: string },
+  prescribedBy: string | undefined,
+  linkedDocumentId: string
+): Promise<void> {
+  const normalizedName = treatment.name.trim().toLowerCase();
+  if (!normalizedName) return;
+
+  const existing = (await db.medications.toArray()).find(
+    (m) => m.isActive && m.name.trim().toLowerCase() === normalizedName
+  );
+
+  if (existing) {
+    await db.medications.update(existing.id, {
+      dosage: treatment.dosage,
+      frequency: treatment.frequency,
+      prescribedBy: prescribedBy || existing.prescribedBy,
+      linkedDocumentId,
+    });
+  } else {
+    await addMedication({
+      name: treatment.name,
+      dosage: treatment.dosage,
+      frequency: treatment.frequency,
+      startDate: new Date().toISOString().split('T')[0],
+      prescribedBy,
+      linkedDocumentId,
+      isActive: true,
+    });
+  }
+}
+
 // Emergency Profile
 export async function saveEmergencyProfile(profile: EmergencyProfile): Promise<void> {
   await db.emergencyProfile.put({

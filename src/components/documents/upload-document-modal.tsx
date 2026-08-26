@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { addDocument, addBiomarkerReadings, addAppointment, db } from '@/lib/db';
+import { addDocument, addBiomarkerReadings, addAppointment, upsertMedicationFromTreatment, db } from '@/lib/db';
 import {
   DocumentCategory,
   FileType,
@@ -532,6 +532,17 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                 : 'OTHER',
             })),
           });
+        }
+
+        // 3. Automatically track prescribed medications with dosage & frequency
+        if (consultationSummary.prescribedTreatments && consultationSummary.prescribedTreatments.length > 0) {
+          for (const treatment of consultationSummary.prescribedTreatments) {
+            await upsertMedicationFromTreatment(
+              treatment,
+              consultationSummary.doctorName || doctorOrClinic.trim() || undefined,
+              doc.id
+            );
+          }
         }
       }
 

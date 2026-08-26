@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, initializeMedVaultDb, deleteDocument, clearAllVaultData } from '@/lib/db';
+import { db, initializeMedVaultDb, deleteDocument, clearAllVaultData, updateMedication, deleteMedication } from '@/lib/db';
 import {
   MedicalDocument,
   DocumentCategory,
@@ -33,6 +33,8 @@ import { PinLockScreen } from '@/components/security/pin-lock-screen';
 import { ManagePinModal } from '@/components/security/manage-pin-modal';
 import { CorrelationInsightsCard } from '@/components/biomarkers/correlation-insights-card';
 import { VisitPrepTrackerWidget } from '@/components/appointments/visit-prep-tracker-widget';
+import { MedicationCard } from '@/components/care/medication-card';
+import { AddMedicationModal } from '@/components/care/add-medication-modal';
 import { InfoTooltip, TOOLTIPS } from '@/components/common/info-tooltip';
 import {
   FolderArchive,
@@ -84,6 +86,8 @@ export default function MedVaultHomePage() {
   const [isHardResetModalOpen, setIsHardResetModalOpen] = useState(false);
   const [isAddAppointmentModalOpen, setIsAddAppointmentModalOpen] = useState(false);
   const [isManagePinModalOpen, setIsManagePinModalOpen] = useState(false);
+  const [isAddMedicationModalOpen, setIsAddMedicationModalOpen] = useState(false);
+  const [deletingMedication, setDeletingMedication] = useState<Medication | null>(null);
 
   const [selectedBiomarker, setSelectedBiomarker] = useState<BiomarkerDefinition | null>(null);
   const [isEmergencyModalOpen, setIsEmergencyModalOpen] = useState(false);
@@ -476,36 +480,58 @@ export default function MedVaultHomePage() {
 
             {/* Препараты */}
             <div className="space-y-3 pt-2">
-              <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100 flex items-center gap-2 px-1">
-                <Pill className="w-4 h-4 text-sky-500" />
-                <span>Текущие препараты и витамины</span>
-              </h3>
+              <div className="flex items-center justify-between gap-2 px-1">
+                <h3 className="font-extrabold text-base text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <Pill className="w-4 h-4 text-sky-500" />
+                  <span>Текущие препараты и витамины</span>
+                  <InfoTooltip
+                    term="Как это работает"
+                    explanation="Дозировка и частота приёма распознаются автоматически ИИ из загруженных рецептов и заключений врачей. Также можно добавить препарат вручную."
+                  />
+                </h3>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-slate-800 dark:text-slate-100">Витамин D3</span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">2000 ME</span>
-                  </div>
-                  <p className="text-[11px] text-slate-400">1 капсула утром во время еды</p>
-                </div>
-
-                <div className="p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-slate-800 dark:text-slate-100">Магний Хелат</span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">400 мг</span>
-                  </div>
-                  <p className="text-[11px] text-slate-400">2 капсулы вечером перед сном</p>
-                </div>
-
-                <div className="p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-slate-800 dark:text-slate-100">Омега-3</span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">1000 мг</span>
-                  </div>
-                  <p className="text-[11px] text-slate-400">1 капсула в обед</p>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsAddMedicationModalOpen(true)}
+                  className="inline-flex items-center gap-1 text-xs font-extrabold text-sky-600 hover:text-sky-700 cursor-pointer flex-shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Добавить</span>
+                </button>
               </div>
+
+              {medications.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {[...medications]
+                    .sort((a, b) => Number(b.isActive) - Number(a.isActive))
+                    .map((med) => (
+                      <MedicationCard
+                        key={med.id}
+                        medication={med}
+                        onToggleActive={(m) =>
+                          updateMedication(m.id, {
+                            isActive: !m.isActive,
+                            endDate: !m.isActive ? undefined : new Date().toISOString().split('T')[0],
+                          })
+                        }
+                        onDelete={(m) => setDeletingMedication(m)}
+                      />
+                    ))}
+                </div>
+              ) : (
+                <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 text-center space-y-2">
+                  <p className="text-xs text-slate-400">
+                    Препараты пока не добавлены. Загрузите рецепт или заключение врача — ИИ распознает назначения автоматически.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setIsAddMedicationModalOpen(true)}
+                    className="text-xs font-extrabold text-sky-600 hover:text-sky-700"
+                  >
+                    + Добавить препарат вручную
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -702,6 +728,29 @@ export default function MedVaultHomePage() {
           onAdded={() => {}}
         />
       )}
+
+      {/* Добавление препарата вручную */}
+      {isAddMedicationModalOpen && (
+        <AddMedicationModal
+          onClose={() => setIsAddMedicationModalOpen(false)}
+          onAdded={() => {}}
+        />
+      )}
+
+      {/* Удаление препарата (Подтверждение) */}
+      <ConfirmModal
+        isOpen={!!deletingMedication}
+        title="Удалить препарат?"
+        message={`Вы действительно хотите удалить "${deletingMedication?.name}" из списка препаратов?`}
+        confirmLabel="Удалить препарат"
+        onConfirm={async () => {
+          if (deletingMedication) {
+            await deleteMedication(deletingMedication.id);
+            setDeletingMedication(null);
+          }
+        }}
+        onClose={() => setDeletingMedication(null)}
+      />
 
       {/* Управление PIN-кодом */}
       {isManagePinModalOpen && (
