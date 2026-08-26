@@ -155,6 +155,7 @@ export interface SecuritySettings {
   cloudBackupProvider: 'NONE' | 'ICLOUD' | 'GOOGLE_DRIVE' | 'WEBDAV';
   lastBackupDate?: string;
   authorizedEmail?: string; // Email captured once during onboarding via Google Sign-In
+  hasSeenAppTour?: boolean; // Whether the post-onboarding "what's where" tour was shown
 }
 
 export interface VaultBackupPayload {

@@ -27,6 +27,7 @@ import { AppointmentCard } from '@/components/appointments/appointment-card';
 import { EmergencyModal } from '@/components/emergency/emergency-modal';
 import { EditProfileModal } from '@/components/emergency/edit-profile-modal';
 import { OnboardingWizard } from '@/components/onboarding/onboarding-wizard';
+import { AppTour } from '@/components/onboarding/app-tour';
 import { ConfirmModal } from '@/components/common/confirm-modal';
 import { CloudSyncCard } from '@/components/backup/cloud-sync-card';
 import { PinLockScreen } from '@/components/security/pin-lock-screen';
@@ -193,6 +194,11 @@ export default function MedVaultHomePage() {
         correctPin={securitySettings?.pinCode || ''}
       />
     );
+  }
+
+  // 3. КОРОТКИЙ ТУР ПО ПРИЛОЖЕНИЮ (один раз, сразу после настройки безопасности)
+  if (securitySettings && !securitySettings.hasSeenAppTour) {
+    return <AppTour onComplete={() => {}} />;
   }
 
   return (
