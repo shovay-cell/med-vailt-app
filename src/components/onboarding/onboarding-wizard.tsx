@@ -29,11 +29,10 @@ const BLOOD_TYPES: BloodType[] = ['UNKNOWN', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-
 export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
 
-  // Step 1: Security — Google Sign-In (required) + PIN (optional)
+  // Step 1: Security — Google Sign-In (optional) + PIN (optional)
   const [googleEmail, setGoogleEmail] = useState('');
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [googleAuthError, setGoogleAuthError] = useState<string | null>(null);
-  const [securityError, setSecurityError] = useState<string | null>(null);
 
   const [pinCode, setPinCode] = useState('');
   const [confirmPinCode, setConfirmPinCode] = useState('');
@@ -62,7 +61,6 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
       if (result.success) {
         const state = getGoogleDriveState();
         setGoogleEmail(state.userEmail || 'Google аккаунт подключен');
-        setSecurityError(null);
       } else {
         setGoogleAuthError(result.error || 'Не удалось войти через Google');
       }
@@ -78,11 +76,6 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
 
   // Handle Step 1 (Security) -> Step 2 (Personal Data)
   const handleNextFromSecurity = () => {
-    if (!googleEmail) {
-      setSecurityError('Пожалуйста, войдите через Google, чтобы продолжить');
-      return;
-    }
-
     if (pinCode.length > 0) {
       if (pinCode.length !== 4 || !/^\d{4}$/.test(pinCode)) {
         setPinError('PIN-код должен состоять ровно из 4 цифр');
@@ -98,7 +91,6 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
       setIsPinSet(false);
     }
 
-    setSecurityError(null);
     setCurrentStep(2);
   };
 
@@ -203,7 +195,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
               {currentStep === 3 && 'Резервное копирование'}
             </h1>
             <p className="text-xs sm:text-sm text-sky-100 font-medium mt-1">
-              {currentStep === 1 && 'Войдите через Google и установите PIN-код для защиты доступа'}
+              {currentStep === 1 && 'При желании войдите через Google и установите PIN-код для защиты доступа'}
               {currentStep === 2 && 'Заполните начальные данные для формирования персональной карты'}
               {currentStep === 3 && 'Автономное хранение и возможность облачной синхронизации'}
             </p>
@@ -238,10 +230,10 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                   <Mail className="w-7 h-7" />
                 </div>
                 <h3 className="text-lg font-black text-slate-900 dark:text-slate-100">
-                  Войдите через Google
+                  Войдите через Google (опционально)
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Подтвердите доступ через ваш Google-аккаунт. Это также подключит резервное копирование в Google Drive.
+                  Подключает резервное копирование в Google Drive. Можно пропустить и настроить позже в «Профиль & Настройки».
                 </p>
               </div>
 
@@ -356,10 +348,6 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                 </button>
               )}
             </div>
-
-            {securityError && (
-              <p className="text-xs font-bold text-rose-500 text-center">{securityError}</p>
-            )}
 
             <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end">
               <button
