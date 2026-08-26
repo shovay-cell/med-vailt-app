@@ -90,12 +90,15 @@ async function getHistoricalBiomarkersContext(): Promise<string> {
 }
 
 /**
- * Vercel serverless functions hard-cap request bodies at ~4.5MB (FUNCTION_PAYLOAD_TOO_LARGE).
- * A real phone camera photo routinely exceeds that once base64-encoded, so downscale/recompress
- * client-side before it ever reaches the API route. The original file stored on the document is
- * untouched — only the copy sent for AI analysis is shrunk.
+ * Downscale/recompress a base64 image via canvas. Used both to shrink the copy sent to the
+ * Gemini API (Vercel serverless functions hard-cap request bodies at ~4.5MB) and, with a larger
+ * maxDimension, to shrink the copy actually stored on the document — full-resolution phone
+ * camera photos (often 8-12MB as base64) held in memory for every document thumbnail on the
+ * dashboard make the tab a prime target for Android's low-memory killer whenever a
+ * memory-heavy system picker (Gallery/Photos) is in the foreground, which silently discards
+ * and reloads the page, wiping any in-progress upload.
  */
-async function compressImageForApi(dataUrl: string, maxDimension = 1800): Promise<string> {
+export async function compressImageDataUrl(dataUrl: string, maxDimension = 1800): Promise<string> {
   if (typeof window === 'undefined' || typeof document === 'undefined') return dataUrl;
 
   return new Promise((resolve) => {
@@ -151,7 +154,7 @@ export async function analyzeDocumentWithAI(
   ).trim();
 
   if (mimeType.startsWith('image/')) {
-    base64Data = await compressImageForApi(base64Data);
+    base64Data = await compressImageDataUrl(base64Data);
     mimeType = 'image/jpeg';
   }
 

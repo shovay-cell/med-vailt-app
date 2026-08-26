@@ -9,7 +9,7 @@ import {
   BiomarkerStatus,
   ConsultationSummary,
 } from '@/types';
-import { parseMedicalDocument } from '@/services/ai/document-parser';
+import { parseMedicalDocument, compressImageDataUrl } from '@/services/ai/document-parser';
 import { InfoTooltip, TOOLTIPS } from '@/components/common/info-tooltip';
 import {
   X,
@@ -277,12 +277,29 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
     setFileSize(file.size);
 
     const reader = new FileReader();
-    reader.onload = (e) => {
-      const dataUrl = e.target?.result as string;
-      if (!dataUrl) {
+    reader.onload = async (e) => {
+      const rawDataUrl = e.target?.result as string;
+      if (!rawDataUrl) {
         setFileError('Не удалось прочитать файл. Попробуйте выбрать другое фото.');
         return;
       }
+
+      // Full-resolution phone camera photos (often 8-12MB as base64) held in memory for
+      // every document thumbnail on the dashboard make the tab a prime target for the OS's
+      // low-memory killer whenever a memory-heavy system picker (Gallery/Photos) is in the
+      // foreground — which silently discards and reloads the page, losing the upload in
+      // progress. Downscaling before it ever reaches state/IndexedDB avoids that.
+      let dataUrl = rawDataUrl;
+      if (!isPdf) {
+        try {
+          dataUrl = await compressImageDataUrl(rawDataUrl, 2000);
+          setFileType('JPG');
+          setFileSize(Math.round((dataUrl.length * 3) / 4));
+        } catch (err) {
+          console.error('[MedVault] stored-image compression failed, using original:', err);
+        }
+      }
+
       setFileDataUrl(dataUrl);
       runAiExtractionPipeline(file, dataUrl);
     };
