@@ -154,6 +154,7 @@ export interface SecuritySettings {
   isVaultEncrypted: boolean;
   cloudBackupProvider: 'NONE' | 'ICLOUD' | 'GOOGLE_DRIVE' | 'WEBDAV';
   lastBackupDate?: string;
+  authorizedEmail?: string; // Email captured once during onboarding via Google Sign-In
 }
 
 export interface VaultBackupPayload {

@@ -2,10 +2,10 @@
 
 import React, { useState } from 'react';
 import { EmergencyProfile, BloodType, EmergencyContact } from '@/types';
-import { saveEmergencyProfile, updatePinCode } from '@/lib/db';
+import { saveEmergencyProfile, updatePinCode, saveSecuritySettings } from '@/lib/db';
+import { authenticateGoogleDrive, getGoogleDriveState, disconnectGoogleDrive } from '@/services/backup/google-drive';
 import {
   Shield,
-  User,
   Lock,
   Cloud,
   CheckCircle2,
@@ -13,10 +13,11 @@ import {
   ArrowLeft,
   AlertOctagon,
   Phone,
-  Droplet,
   Sparkles,
-  KeyRound,
-  Check,
+  Mail,
+  LogIn,
+  LogOut,
+  Loader2,
 } from 'lucide-react';
 
 interface OnboardingWizardProps {
@@ -28,7 +29,18 @@ const BLOOD_TYPES: BloodType[] = ['UNKNOWN', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-
 export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
 
-  // Step 1: Personal Data (Clean empty defaults)
+  // Step 1: Security — Google Sign-In (required) + PIN (optional)
+  const [googleEmail, setGoogleEmail] = useState('');
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
+  const [googleAuthError, setGoogleAuthError] = useState<string | null>(null);
+  const [securityError, setSecurityError] = useState<string | null>(null);
+
+  const [pinCode, setPinCode] = useState('');
+  const [confirmPinCode, setConfirmPinCode] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [isPinSet, setIsPinSet] = useState(false);
+
+  // Step 2: Personal Data (Clean empty defaults)
   const [fullName, setFullName] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [bloodType, setBloodType] = useState<BloodType>('UNKNOWN');
@@ -42,24 +54,35 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
   const [contactRelation, setContactRelation] = useState('');
   const [contactPhone, setContactPhone] = useState('');
 
-  // Step 2: PIN Security
-  const [pinCode, setPinCode] = useState('');
-  const [confirmPinCode, setConfirmPinCode] = useState('');
-  const [pinError, setPinError] = useState<string | null>(null);
-  const [isPinSet, setIsPinSet] = useState(false);
-
-  // Handle Step 1 -> Step 2
-  const handleNextFromStep1 = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!fullName.trim()) {
-      alert('Пожалуйста, укажите ваше имя и фамилию');
-      return;
+  const handleGoogleSignIn = async () => {
+    setIsAuthenticating(true);
+    setGoogleAuthError(null);
+    try {
+      const result = await authenticateGoogleDrive();
+      if (result.success) {
+        const state = getGoogleDriveState();
+        setGoogleEmail(state.userEmail || 'Google аккаунт подключен');
+        setSecurityError(null);
+      } else {
+        setGoogleAuthError(result.error || 'Не удалось войти через Google');
+      }
+    } finally {
+      setIsAuthenticating(false);
     }
-    setCurrentStep(2);
   };
 
-  // Handle Step 2 -> Step 3
-  const handleSavePinAndNext = () => {
+  const handleGoogleSignOut = () => {
+    disconnectGoogleDrive();
+    setGoogleEmail('');
+  };
+
+  // Handle Step 1 (Security) -> Step 2 (Personal Data)
+  const handleNextFromSecurity = () => {
+    if (!googleEmail) {
+      setSecurityError('Пожалуйста, войдите через Google, чтобы продолжить');
+      return;
+    }
+
     if (pinCode.length > 0) {
       if (pinCode.length !== 4 || !/^\d{4}$/.test(pinCode)) {
         setPinError('PIN-код должен состоять ровно из 4 цифр');
@@ -74,7 +97,9 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
     } else {
       setIsPinSet(false);
     }
-    setCurrentStep(3);
+
+    setSecurityError(null);
+    setCurrentStep(2);
   };
 
   const handleSkipPin = () => {
@@ -82,6 +107,15 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
     setConfirmPinCode('');
     setIsPinSet(false);
     setPinError(null);
+  };
+
+  // Handle Step 2 -> Step 3
+  const handleNextFromStep2 = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fullName.trim()) {
+      alert('Пожалуйста, укажите ваше имя и фамилию');
+      return;
+    }
     setCurrentStep(3);
   };
 
@@ -131,6 +165,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
     };
 
     await saveEmergencyProfile(newProfile);
+    await saveSecuritySettings({ authorizedEmail: googleEmail || undefined });
 
     if (isPinSet && pinCode.length === 4) {
       await updatePinCode(pinCode);
@@ -163,13 +198,13 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
 
           <div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
-              {currentStep === 1 && 'Личные медицинские данные'}
-              {currentStep === 2 && 'Безопасность и PIN-код'}
+              {currentStep === 1 && 'Безопасность и вход'}
+              {currentStep === 2 && 'Личные медицинские данные'}
               {currentStep === 3 && 'Резервное копирование'}
             </h1>
             <p className="text-xs sm:text-sm text-sky-100 font-medium mt-1">
-              {currentStep === 1 && 'Заполните начальные данные для формирования персональной карты'}
-              {currentStep === 2 && 'Установите 4-значный PIN-код для защиты доступа к вашим анализам'}
+              {currentStep === 1 && 'Войдите через Google и установите PIN-код для защиты доступа'}
+              {currentStep === 2 && 'Заполните начальные данные для формирования персональной карты'}
               {currentStep === 3 && 'Автономное хранение и возможность облачной синхронизации'}
             </p>
           </div>
@@ -192,10 +227,158 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
         </div>
 
         {/* ========================================================================= */}
-        {/* ШАГ 1: ЛИЧНЫЕ ДАННЫЕ                                                     */}
+        {/* ШАГ 1: БЕЗОПАСНОСТЬ (GOOGLE ВХОД + PIN-КОД)                              */}
         {/* ========================================================================= */}
         {currentStep === 1 && (
-          <form onSubmit={handleNextFromStep1} className="p-6 sm:p-8 space-y-6">
+          <div className="p-6 sm:p-8 space-y-6">
+            {/* Google Sign-In */}
+            <div className="max-w-md mx-auto space-y-3">
+              <div className="text-center space-y-2">
+                <div className="w-14 h-14 rounded-3xl bg-sky-50 dark:bg-sky-950 text-sky-500 flex items-center justify-center mx-auto shadow-sm">
+                  <Mail className="w-7 h-7" />
+                </div>
+                <h3 className="text-lg font-black text-slate-900 dark:text-slate-100">
+                  Войдите через Google
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Подтвердите доступ через ваш Google-аккаунт. Это также подключит резервное копирование в Google Drive.
+                </p>
+              </div>
+
+              {googleEmail ? (
+                <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                    <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 truncate">
+                      {googleEmail}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleGoogleSignOut}
+                    className="p-1.5 text-emerald-700 hover:text-rose-600 transition-colors flex-shrink-0 cursor-pointer"
+                    title="Выйти"
+                  >
+                    <LogOut className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  disabled={isAuthenticating}
+                  className="w-full py-3 rounded-2xl bg-white dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 hover:border-sky-400 text-slate-800 dark:text-slate-100 font-bold text-sm shadow-sm active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {isAuthenticating ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Подключение...</span>
+                    </>
+                  ) : (
+                    <>
+                      <LogIn className="w-4 h-4 text-sky-500" />
+                      <span>Войти через Google</span>
+                    </>
+                  )}
+                </button>
+              )}
+
+              {googleAuthError && (
+                <p className="text-xs font-bold text-rose-500 text-center">{googleAuthError}</p>
+              )}
+            </div>
+
+            {/* PIN Code */}
+            <div className="max-w-xs mx-auto space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+              <div className="text-center space-y-1">
+                <div className="w-12 h-12 rounded-3xl bg-sky-50 dark:bg-sky-950 text-sky-500 flex items-center justify-center mx-auto shadow-sm">
+                  <Lock className="w-6 h-6" />
+                </div>
+                <h4 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                  Установите 4-значный PIN-код
+                </h4>
+                <p className="text-[11px] text-slate-400">
+                  Дополнительно защитит вход в приложение на этом устройстве. Можно пропустить.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-500 mb-1 text-center">
+                  Введите 4 цифры PIN-кода
+                </label>
+                <input
+                  type="password"
+                  maxLength={4}
+                  value={pinCode}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/\D/g, '');
+                    setPinCode(val);
+                    setPinError(null);
+                  }}
+                  placeholder="••••"
+                  className="w-full text-center text-3xl font-mono tracking-widest py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
+                />
+              </div>
+
+              {pinCode.length === 4 && (
+                <div className="animate-in fade-in duration-150">
+                  <label className="block text-xs font-bold text-slate-500 mb-1 text-center">
+                    Подтвердите ввод PIN-кода
+                  </label>
+                  <input
+                    type="password"
+                    maxLength={4}
+                    value={confirmPinCode}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\D/g, '');
+                      setConfirmPinCode(val);
+                      setPinError(null);
+                    }}
+                    placeholder="••••"
+                    className="w-full text-center text-3xl font-mono tracking-widest py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+              )}
+
+              {pinError && (
+                <p className="text-xs font-bold text-rose-500 text-center animate-pulse">
+                  {pinError}
+                </p>
+              )}
+
+              {pinCode.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleSkipPin}
+                  className="w-full text-center text-xs font-bold text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                >
+                  Очистить / Пропустить PIN
+                </button>
+              )}
+            </div>
+
+            {securityError && (
+              <p className="text-xs font-bold text-rose-500 text-center">{securityError}</p>
+            )}
+
+            <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+              <button
+                type="button"
+                onClick={handleNextFromSecurity}
+                className="px-8 py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-black text-sm shadow-xl shadow-sky-500/25 active:scale-95 transition-all flex items-center gap-2 cursor-pointer"
+              >
+                <span>Далее: Личные данные</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* ШАГ 2: ЛИЧНЫЕ ДАННЫЕ                                                     */}
+        {/* ========================================================================= */}
+        {currentStep === 2 && (
+          <form onSubmit={handleNextFromStep2} className="p-6 sm:p-8 space-y-6">
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -332,82 +515,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-              <button
-                type="submit"
-                className="px-8 py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-black text-sm shadow-xl shadow-sky-500/25 active:scale-95 transition-all flex items-center gap-2 cursor-pointer"
-              >
-                <span>Далее: Безопасность</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          </form>
-        )}
-
-        {/* ========================================================================= */}
-        {/* ШАГ 2: БЕЗОПАСНОСТЬ (PIN-КОД)                                            */}
-        {/* ========================================================================= */}
-        {currentStep === 2 && (
-          <div className="p-6 sm:p-8 space-y-6">
-            <div className="text-center space-y-2 max-w-md mx-auto">
-              <div className="w-14 h-14 rounded-3xl bg-sky-50 dark:bg-sky-950 text-sky-500 flex items-center justify-center mx-auto shadow-sm">
-                <Lock className="w-7 h-7" />
-              </div>
-              <h3 className="text-lg font-black text-slate-900 dark:text-slate-100">
-                Защитите вход 4-значным PIN-кодом
-              </h3>
-              <p className="text-xs text-slate-400">
-                PIN-код надежно заблокирует доступ к вашим анализам и документам от посторонних. Вы сможете изменить или отключить его в любой момент.
-              </p>
-            </div>
-
-            <div className="max-w-xs mx-auto space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-500 mb-1 text-center">
-                  Введите 4 цифры PIN-кода
-                </label>
-                <input
-                  type="password"
-                  maxLength={4}
-                  value={pinCode}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/\D/g, '');
-                    setPinCode(val);
-                    setPinError(null);
-                  }}
-                  placeholder="••••"
-                  className="w-full text-center text-3xl font-mono tracking-widest py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
-                />
-              </div>
-
-              {pinCode.length === 4 && (
-                <div className="animate-in fade-in duration-150">
-                  <label className="block text-xs font-bold text-slate-500 mb-1 text-center">
-                    Подтвердите ввод PIN-кода
-                  </label>
-                  <input
-                    type="password"
-                    maxLength={4}
-                    value={confirmPinCode}
-                    onChange={(e) => {
-                      const val = e.target.value.replace(/\D/g, '');
-                      setConfirmPinCode(val);
-                      setPinError(null);
-                    }}
-                    placeholder="••••"
-                    className="w-full text-center text-3xl font-mono tracking-widest py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
-                  />
-                </div>
-              )}
-
-              {pinError && (
-                <p className="text-xs font-bold text-rose-500 text-center animate-pulse">
-                  {pinError}
-                </p>
-              )}
-            </div>
-
-            <div className="pt-6 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+            <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={() => setCurrentStep(1)}
@@ -417,26 +525,15 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                 <span>Назад</span>
               </button>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleSkipPin}
-                  className="px-4 py-3 rounded-2xl text-slate-400 hover:text-slate-600 font-bold text-xs transition-colors cursor-pointer"
-                >
-                  Пропустить
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleSavePinAndNext}
-                  className="px-6 py-3 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-black text-xs shadow-md shadow-sky-500/25 active:scale-95 transition-all flex items-center gap-2 cursor-pointer"
-                >
-                  <span>{pinCode.length === 4 ? 'Установить PIN' : 'Далее'}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
+              <button
+                type="submit"
+                className="px-8 py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-black text-sm shadow-xl shadow-sky-500/25 active:scale-95 transition-all flex items-center gap-2 cursor-pointer"
+              >
+                <span>Далее: Резервное копирование</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
             </div>
-          </div>
+          </form>
         )}
 
         {/* ========================================================================= */}
@@ -462,9 +559,15 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                 <span className="font-extrabold text-sky-900 dark:text-sky-200 block">
                   Облачное резервное копирование Google Drive
                 </span>
-                <p className="text-sky-700/80 dark:text-sky-300 font-medium leading-relaxed">
-                  Для сохранности данных вы в любой момент можете подключить резервное копирование в Google Drive в разделе «Профиль & Настройки».
-                </p>
+                {googleEmail ? (
+                  <p className="text-sky-700/80 dark:text-sky-300 font-medium leading-relaxed">
+                    Аккаунт <strong>{googleEmail}</strong> уже подключен. Выгрузка бэкапа доступна в разделе «Профиль & Настройки».
+                  </p>
+                ) : (
+                  <p className="text-sky-700/80 dark:text-sky-300 font-medium leading-relaxed">
+                    Для сохранности данных вы в любой момент можете подключить резервное копирование в Google Drive в разделе «Профиль & Настройки».
+                  </p>
+                )}
               </div>
             </div>
 
