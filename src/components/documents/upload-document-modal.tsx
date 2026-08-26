@@ -557,7 +557,15 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
 
   return (
     <div
-      onClick={onClose}
+      onClick={(e) => {
+        // Only close on a genuine click on the backdrop itself. Calling .click() on the
+        // hidden file inputs below (to open the native file/camera picker) synchronously
+        // dispatches a 'click' event that bubbles up the DOM — since those inputs sit
+        // outside the inner card's stopPropagation boundary, that bubbled click used to
+        // reach this handler and close the whole modal before the OS picker even
+        // returned, silently discarding the pending upload every time.
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-150 cursor-pointer"
     >
       <canvas ref={canvasRef} className="hidden" />
