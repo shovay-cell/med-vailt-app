@@ -602,6 +602,22 @@ export default function MedVaultHomePage() {
                 <span>Очистить базу</span>
               </button>
             </div>
+
+            {/* 5. Копирайт и авторство */}
+            <div className="text-center pt-2 pb-1 space-y-0.5">
+              <p className="text-[11px] font-semibold text-slate-400 dark:text-slate-600">
+                MedVault • Разработано Stas Krupetsky
+              </p>
+              <p className="text-[10px] text-slate-400 dark:text-slate-600">
+                © {new Date().getFullYear()} Все права защищены •{' '}
+                <a
+                  href="mailto:shovay@gmail.com"
+                  className="underline decoration-dotted hover:text-sky-500 dark:hover:text-sky-400 transition-colors"
+                >
+                  shovay@gmail.com
+                </a>
+              </p>
+            </div>
           </div>
         )}
       </main>

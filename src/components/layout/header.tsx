@@ -45,7 +45,7 @@ export function Header({
               </p>
               {process.env.NEXT_PUBLIC_APP_VERSION && (
                 <p className="text-[9px] font-mono text-slate-400/70 dark:text-slate-600 mt-0.5">
-                  build {process.env.NEXT_PUBLIC_APP_VERSION}
+                  {process.env.NEXT_PUBLIC_APP_VERSION}
                 </p>
               )}
             </div>

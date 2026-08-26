@@ -88,6 +88,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const pendingPickerRef = useRef<HTMLInputElement | null>(null);
 
   // Load API key from settings
   useEffect(() => {
@@ -304,6 +305,34 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
     e.target.value = '';
     processSelectedFile(file);
   };
+
+  // Programmatically open a native file/camera picker, and remember which
+  // input it was so we can recover the selection if the browser fails to
+  // fire the input's change event on return (a known issue on some mobile
+  // WebViews/PWAs when the OS file picker hands control back to the page).
+  const triggerFilePicker = (input: HTMLInputElement | null) => {
+    if (!input) return;
+    pendingPickerRef.current = input;
+    input.click();
+  };
+
+  useEffect(() => {
+    const handleWindowFocus = () => {
+      const input = pendingPickerRef.current;
+      pendingPickerRef.current = null;
+      if (!input) return;
+      // Give the browser a moment to finish handing the file back to the DOM.
+      setTimeout(() => {
+        const file = input.files?.[0];
+        if (file && !fileDataUrl) {
+          processSelectedFile(file);
+          input.value = '';
+        }
+      }, 300);
+    };
+    window.addEventListener('focus', handleWindowFocus);
+    return () => window.removeEventListener('focus', handleWindowFocus);
+  }, [fileDataUrl]);
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -616,9 +645,9 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => triggerFilePicker(fileInputRef.current)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click();
+                  if (e.key === 'Enter' || e.key === ' ') triggerFilePicker(fileInputRef.current);
                 }}
                 onDrop={handleDrop}
                 onDragOver={(e) => {
@@ -688,7 +717,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
                       </p>
                       <button
                         type="button"
-                        onClick={() => nativeCameraInputRef.current?.click()}
+                        onClick={() => triggerFilePicker(nativeCameraInputRef.current)}
                         className="inline-block px-4 py-2 rounded-xl bg-sky-500 text-white text-xs font-bold shadow active:scale-95 cursor-pointer"
                       >
                         Сделать фото телефоном
@@ -727,7 +756,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
 
                   <button
                     type="button"
-                    onClick={isCameraActive ? handleCapturePhoto : () => nativeCameraInputRef.current?.click()}
+                    onClick={isCameraActive ? handleCapturePhoto : () => triggerFilePicker(nativeCameraInputRef.current)}
                     className="flex-1 py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-xs shadow-lg shadow-sky-500/30 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Camera className="w-5 h-5" />
@@ -736,7 +765,7 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
 
                   <button
                     type="button"
-                    onClick={() => nativeCameraInputRef.current?.click()}
+                    onClick={() => triggerFilePicker(nativeCameraInputRef.current)}
                     className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition-colors text-xs font-bold cursor-pointer inline-flex items-center justify-center"
                     title="Нативная камера"
                   >
