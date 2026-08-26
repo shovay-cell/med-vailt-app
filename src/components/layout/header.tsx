@@ -38,6 +38,13 @@ export function Header({
                 <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-sky-200/70 text-sky-800 dark:bg-sky-950 dark:text-sky-300">
                   Архив
                 </span>
+                <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                  Тест
+                </span>
+                <InfoTooltip
+                  term="Тестовое приложение"
+                  explanation="MedVault — учебный/тестовый проект, а не сертифицированный медицинский продукт. Не используйте его как единственный источник для медицинских решений и не полагайтесь на него как на единственное место хранения важных документов."
+                />
                 <InfoTooltip term={TOOLTIPS.INDEXED_DB.term} explanation={TOOLTIPS.INDEXED_DB.text} />
               </div>
               <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">

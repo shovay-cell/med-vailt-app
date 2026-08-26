@@ -88,7 +88,6 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
-  const pendingPickerRef = useRef<HTMLInputElement | null>(null);
 
   // Load API key from settings
   useEffect(() => {
@@ -323,73 +322,9 @@ export function UploadDocumentModal({ onClose, onUploadComplete }: UploadDocumen
     processSelectedFile(file);
   };
 
-  // Programmatically open a native file/camera picker, and remember which
-  // input it was so we can recover the selection if the browser fails to
-  // fire the input's change event on return (a known issue on some mobile
-  // WebViews/PWAs when the OS file picker hands control back to the page).
   const triggerFilePicker = (input: HTMLInputElement | null) => {
-    if (!input) return;
-    pendingPickerRef.current = input;
-    input.click();
+    input?.click();
   };
-
-  useEffect(() => {
-    // Recover a picked file that the input's own `change` event failed to
-    // deliver. On installed Android PWAs especially, returning from the
-    // system file/photo chooser doesn't reliably fire a `focus` DOM event
-    // (that API is really for browser window focus, not app-resumed-from-
-    // background) — `visibilitychange` is the API mobile browsers actually
-    // fire when the app comes back from a backgrounding system Activity, so
-    // it's the primary signal here; focus/pageshow are kept as a safety net
-    // for browsers where visibilitychange behaves differently.
-    const recoverPendingSelection = () => {
-      const input = pendingPickerRef.current;
-      if (!input) return;
-
-      let attempts = 0;
-      const maxAttempts = 10;
-      const poll = () => {
-        attempts += 1;
-        const file = input.files?.[0];
-        if (file) {
-          pendingPickerRef.current = null;
-          if (!fileDataUrl) {
-            processSelectedFile(file);
-          }
-          input.value = '';
-          return;
-        }
-        if (attempts < maxAttempts) {
-          setTimeout(poll, 250);
-        } else {
-          pendingPickerRef.current = null;
-          // The browser genuinely never attached a file to the input after
-          // the picker closed (not just a delay) — a known Chrome-on-Android
-          // issue in installed/standalone PWAs. Surface it instead of
-          // staying silent so the user has something actionable to retry.
-          if (!fileDataUrl) {
-            setFileError(
-              'Если вы выбирали файл и ничего не произошло — галерея, скорее всего, не передала его приложению (известная особенность установленных на Android PWA). Попробуйте: 1) открыть MedVault не с иконки, а прямо в Chrome по ссылке, 2) выбрать файл через «Файлы» вместо «Галереи», или 3) использовать «Снимок с камеры».'
-            );
-          }
-        }
-      };
-      setTimeout(poll, 200);
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') recoverPendingSelection();
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('focus', recoverPendingSelection);
-    window.addEventListener('pageshow', recoverPendingSelection);
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('focus', recoverPendingSelection);
-      window.removeEventListener('pageshow', recoverPendingSelection);
-    };
-  }, [fileDataUrl]);
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();

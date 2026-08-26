@@ -607,7 +607,21 @@ export default function MedVaultHomePage() {
             {/* 3. Google Drive Бэкап */}
             <CloudSyncCard />
 
-            {/* 4. Опасная зона: Сброс базы данных */}
+            {/* 4. Отказ от ответственности: тестовое приложение */}
+            <div className="p-5 rounded-[28px] bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/60 shadow-sm space-y-1.5">
+              <h4 className="font-extrabold text-sm text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 text-amber-500" />
+                <span>Тестовое приложение — отказ от ответственности</span>
+              </h4>
+              <p className="text-xs text-amber-800/80 dark:text-amber-300/80 leading-relaxed">
+                MedVault — учебный/тестовый проект, а не сертифицированный медицинский продукт и не замена
+                консультации врача. Распознавание документов и показателей выполняется ИИ и может содержать ошибки —
+                всегда сверяйте данные с оригиналом. Разработчик не несёт ответственности за точность распознавания,
+                сохранность данных или медицинские решения, принятые на основе информации из приложения.
+              </p>
+            </div>
+
+            {/* 5. Опасная зона: Сброс базы данных */}
             <div className="p-6 rounded-[28px] bg-rose-50/60 dark:bg-rose-950/30 border border-rose-100 dark:border-rose-900/60 shadow-sm flex items-center justify-between gap-4">
               <div className="space-y-0.5">
                 <h4 className="font-extrabold text-sm text-rose-900 dark:text-rose-200 flex items-center gap-1.5">
