@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Shield, Lock, Unlock, Search, HeartPulse, Sparkles, X } from 'lucide-react';
+import { Shield, Lock, Unlock, Search, HeartPulse, Sparkles, Wallet, X } from 'lucide-react';
 import { InfoTooltip, TOOLTIPS } from '@/components/common/info-tooltip';
 
 interface HeaderProps {
@@ -62,6 +62,15 @@ export function Header({
               <HeartPulse className="w-4 h-4 text-rose-500 animate-pulse" />
               <span className="hidden sm:inline">Medical ID</span>
             </button>
+
+            {/* Finance tracker lives in the same PWA shell under /finance */}
+            <a
+              href="/finance"
+              className="p-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm hover:bg-slate-50 active:scale-95 text-slate-600 dark:text-slate-300 transition-all"
+              title="Финансовый трекер"
+            >
+              <Wallet className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            </a>
 
             {/* Quick PIN Lock Button */}
             <button

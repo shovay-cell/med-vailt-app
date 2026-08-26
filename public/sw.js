@@ -1,7 +1,8 @@
-const CACHE_NAME = 'medvault-cache-v2';
+const CACHE_NAME = 'medvault-cache-v3';
 
 const STATIC_ASSETS = [
   '/',
+  '/finance',
   '/manifest.json',
   '/icon-192.svg',
   '/icon-512.svg',
