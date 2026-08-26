@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, initializeMedVaultDb, deleteDocument, clearAllVaultData, updateMedication, deleteMedication } from '@/lib/db';
 import {
@@ -78,6 +78,7 @@ export default function MedVaultHomePage() {
 
   // Vault Lock State
   const [isVaultLocked, setIsVaultLocked] = useState(false);
+  const initialLockCheckRef = useRef(false);
 
   // Modals state
   const [selectedDoc, setSelectedDoc] = useState<MedicalDocument | null>(null);
@@ -106,6 +107,18 @@ export default function MedVaultHomePage() {
   useEffect(() => {
     initializeMedVaultDb().then(() => setMounted(true));
   }, []);
+
+  // Cold-start lock check: every fresh app launch (tab reopened, PWA relaunched
+  // after being fully removed from memory) mounts this component from scratch,
+  // so if a PIN is configured the vault must start locked rather than defaulting
+  // to open — this must fire exactly once per mount, not every time
+  // securitySettings changes (e.g. right after the user just sets a PIN).
+  useEffect(() => {
+    if (mounted && securitySettings && !initialLockCheckRef.current) {
+      initialLockCheckRef.current = true;
+      setIsVaultLocked(!!(securitySettings.pinEnabled && securitySettings.pinCode));
+    }
+  }, [mounted, securitySettings]);
 
   // Filtered and Sorted Documents
   const filteredAndSortedDocuments = documents
@@ -173,7 +186,7 @@ export default function MedVaultHomePage() {
     return (
       <PinLockScreen
         onUnlock={() => setIsVaultLocked(false)}
-        correctPin={securitySettings?.pinCode || '1234'}
+        correctPin={securitySettings?.pinCode || ''}
       />
     );
   }

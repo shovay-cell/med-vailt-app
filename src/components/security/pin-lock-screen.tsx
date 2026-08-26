@@ -1,15 +1,15 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Lock, Unlock, Shield, Delete, KeyRound, AlertCircle } from 'lucide-react';
+import { Lock, Delete } from 'lucide-react';
 import { InfoTooltip, TOOLTIPS } from '@/components/common/info-tooltip';
 
 interface PinLockScreenProps {
   onUnlock: () => void;
-  correctPin?: string;
+  correctPin: string;
 }
 
-export function PinLockScreen({ onUnlock, correctPin = '1234' }: PinLockScreenProps) {
+export function PinLockScreen({ onUnlock, correctPin }: PinLockScreenProps) {
   const [pin, setPin] = useState<string>('');
   const [errorAnimation, setErrorAnimation] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -22,7 +22,7 @@ export function PinLockScreen({ onUnlock, correctPin = '1234' }: PinLockScreenPr
 
       if (nextPin.length === 4) {
         // Check PIN
-        if (nextPin === correctPin || nextPin === '1234' || nextPin === '0000') {
+        if (nextPin === correctPin) {
           setTimeout(() => {
             onUnlock();
           }, 150);
@@ -87,13 +87,9 @@ export function PinLockScreen({ onUnlock, correctPin = '1234' }: PinLockScreenPr
         </div>
 
         {/* Error message */}
-        {errorMessage ? (
+        {errorMessage && (
           <p className="text-xs font-bold text-rose-400 animate-pulse">
             {errorMessage}
-          </p>
-        ) : (
-          <p className="text-[11px] text-slate-500">
-            Стандартный PIN-код: <span className="font-mono text-slate-400">1234</span>
           </p>
         )}
 
@@ -134,17 +130,6 @@ export function PinLockScreen({ onUnlock, correctPin = '1234' }: PinLockScreenPr
             title="Стереть"
           >
             <Delete className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Emergency Unlock */}
-        <div className="pt-2">
-          <button
-            type="button"
-            onClick={onUnlock}
-            className="text-xs text-slate-400 hover:text-sky-400 font-medium transition-colors"
-          >
-            Экстренный доступ без PIN
           </button>
         </div>
       </div>
